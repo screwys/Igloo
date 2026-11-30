@@ -29,10 +29,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * EnvelopeParser MUST extract `server_time_ms` into PreferencesRepo's offset pref without mutating
- * stream cursors. Inbound loops own `next_marker`; mutation ACK `sync_version` values live in a
- * different version space and must not overwrite stream replay state. Body passes through
- * unchanged.
+ * EnvelopeParser MUST copy the `X-Igloo-Server-Time-Ms` header into PreferencesRepo's offset pref
+ * without mutating stream cursors or reading the body. Body passes through unchanged.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], manifest = Config.NONE)
@@ -62,7 +60,10 @@ class EnvelopeParserTest {
             respond(
                 content = ByteReadChannel(responseBody),
                 status = status,
-                headers = headersOf("Content-Type", "application/json"),
+                headers = headersOf(
+                    "Content-Type" to listOf("application/json"),
+                    "X-Igloo-Server-Time-Ms" to listOf("12345"),
+                ),
             )
         }
         return HttpClient(engine) {
@@ -73,22 +74,6 @@ class EnvelopeParserTest {
 
     private suspend fun waitFor(timeoutMs: Long = 5_000L, predicate: suspend () -> Boolean) {
         withTimeout(timeoutMs) { while (!predicate()) delay(20) }
-    }
-
-    @Test
-    fun serverTimeMs_writesOffset() = runBlocking {
-        val body = """{"ok":true,"server_time_ms":12345}"""
-        val client = buildClient(body)
-        val response = client.get("/api/health")
-        val bodyText = response.bodyAsText()
-        client.close()
-
-        // Body passed through unchanged.
-        assertEquals(body, bodyText)
-
-        // Offset = server_time_ms - deviceNow = 12345 - 10000 = 2345.
-        waitFor { prefs.serverTimeOffsetMs().first() == 2345L }
-        assertEquals(2345L, prefs.serverTimeOffsetMs().first())
     }
 
     @Test

@@ -56,7 +56,10 @@ class HealthApiTest {
             respond(
                 content = ByteReadChannel(body),
                 status = HttpStatusCode.OK,
-                headers = io.ktor.http.headersOf("Content-Type", "application/json"),
+                headers = io.ktor.http.headersOf(
+                    "Content-Type" to listOf("application/json"),
+                    "X-Igloo-Server-Time-Ms" to listOf("5000"),
+                ),
             )
         }
         val client = buildIglooClient(
