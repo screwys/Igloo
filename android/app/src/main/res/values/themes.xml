@@ -5,4 +5,13 @@
         <item name="android:navigationBarColor">@color/bg_primary</item>
         <item name="android:windowBackground">@color/bg_primary</item>
     </style>
+    <!-- Native feed popups open from their anchor corner like the Compose menus. -->
+    <style name="PopupMenuAnimationEnd">
+        <item name="android:windowEnterAnimation">@anim/popup_menu_enter_end</item>
+        <item name="android:windowExitAnimation">@anim/popup_menu_exit</item>
+    </style>
+    <style name="PopupMenuAnimationStart">
+        <item name="android:windowEnterAnimation">@anim/popup_menu_enter_start</item>
+        <item name="android:windowExitAnimation">@anim/popup_menu_exit</item>
+    </style>
 </resources>

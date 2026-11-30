@@ -174,6 +174,7 @@ internal fun showNativeFeedPopup(
         isOutsideTouchable = true
         elevation = dp(10).toFloat()
         setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        animationStyle = R.style.PopupMenuAnimationEnd
     }
     popup.setOnDismissListener { onDismiss(content) }
     items.forEach { item ->
@@ -318,6 +319,7 @@ private fun showNativeAccountDetails(
         isOutsideTouchable = true
         elevation = dp(10).toFloat()
         setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        animationStyle = R.style.PopupMenuAnimationStart
         showAsDropDown(anchor, 0, dp(4))
     }
 }

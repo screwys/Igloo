@@ -1,5 +1,9 @@
 package com.screwy.igloo.ui.component
 
+import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import android.os.Build
 import android.view.Window
 import android.view.WindowManager
@@ -71,7 +75,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
@@ -189,8 +192,8 @@ fun BookmarkSheet(
     val createCategoryBringIntoView = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
 
-    val labelSuggestions by db.bookmarkDao().labelSuggestionsFlow().collectAsState(initial = emptyList())
-    val followedChannels by db.channelReadDao().allFlow().collectAsState(initial = emptyList())
+    val labelSuggestions by remember(db) { db.bookmarkDao().labelSuggestionsFlow() }.collectAsState(initial = emptyList())
+    val followedChannels by remember(db) { db.channelReadDao().allFlow() }.collectAsState(initial = emptyList())
     val bookmarkedHandleSet by produceState(initialValue = emptySet<String>(), key1 = target.itemId) {
         value = runCatching {
             loadBookmarkedHandleSet(db.bookmarkDao().accountHandleSelections())
@@ -341,6 +344,16 @@ fun BookmarkSheet(
     LaunchedEffect(keyboardVisible) {
         if (keyboardVisible) keyboardInsetObserved = true
     }
+    // Without a soft keyboard (hardware keyboard, IME refused) the panel still has to appear.
+    LaunchedEffect(target.itemId) {
+        delay(BookmarkSheetKeyboardWaitMs)
+        keyboardInsetObserved = true
+    }
+    val panelAlpha by animateFloatAsState(
+        targetValue = if (keyboardInsetObserved) 1f else 0f,
+        animationSpec = tween(160),
+        label = "bookmarkPanelAlpha",
+    )
 
     BackHandler(onBack = onDismiss)
 
@@ -387,7 +400,7 @@ fun BookmarkSheet(
                     .widthIn(max = 520.dp)
                     .fillMaxWidth()
                     .height(panelHeight)
-                    .alpha(if (keyboardInsetObserved) 1f else 0f)
+                    .graphicsLayer { alpha = panelAlpha }
                     .clickable(
                         interactionSource = panelInteraction,
                         indication = null,
@@ -1016,3 +1029,5 @@ internal fun buildPayload(
 }
 
 private val BOOKMARK_SHEET_MENTION_REGEX = Regex("@([A-Za-z0-9_]{4,})")
+
+private const val BookmarkSheetKeyboardWaitMs = 400L

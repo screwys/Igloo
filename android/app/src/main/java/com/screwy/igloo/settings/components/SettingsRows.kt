@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -134,6 +138,100 @@ internal fun RetentionRow(
     value: Int,
     onSelect: (Int) -> Unit,
 ) {
+    SettingsChoiceRow(
+        label = label,
+        options = retentionOptions.map { it to retentionDaysLabel(it) },
+        selected = value,
+        selectedLabel = retentionDaysLabel(value),
+        onSelect = onSelect,
+    )
+}
+
+@Composable
+internal fun StoriesWindowRow(
+    value: Int,
+    onSelect: (Int) -> Unit,
+) {
+    SettingsChoiceRow(
+        label = stringResource(R.string.settings_stories_window_hours),
+        options = storiesWindowHourOptions.map { it to storiesWindowHoursLabel(it) },
+        selected = value,
+        selectedLabel = storiesWindowHoursLabel(value),
+        onSelect = onSelect,
+    )
+}
+
+// ─── Starting page row ─────────────────────────────────────────────────────
+
+@Composable
+internal fun StartingPageRow(
+    value: String,
+    onSelect: (String) -> Unit,
+) {
+    SettingsChoiceRow(
+        label = stringResource(R.string.settings_starting_page),
+        options = startingPageOptions.map { it.key to stringResource(it.labelRes) },
+        selected = value,
+        selectedLabel = startingPageLabel(value),
+        onSelect = onSelect,
+    )
+}
+
+@Composable
+internal fun MomentsDefaultTabRow(
+    value: String,
+    onSelect: (String) -> Unit,
+) {
+    val allLabel = stringResource(R.string.settings_moments_default_tab_all)
+    val options = listOf(
+        "all" to allLabel,
+        "following" to stringResource(R.string.settings_moments_default_tab_following),
+        "stories" to stringResource(R.string.shorts_tab_stories),
+    )
+    SettingsChoiceRow(
+        label = stringResource(R.string.settings_moments_default_tab),
+        options = options,
+        selected = value,
+        selectedLabel = options.firstOrNull { it.first == value }?.second ?: allLabel,
+        onSelect = onSelect,
+    )
+}
+
+// ─── App language row ──────────────────────────────────────────────────────
+
+@Composable
+internal fun LanguageRow(
+    value: String,
+    onSelect: (String) -> Unit,
+) {
+    val systemLabel = stringResource(R.string.language_system)
+    val tags = stringArrayResource(R.array.supported_locale_tags)
+    val labels = stringArrayResource(R.array.supported_locale_labels)
+    val options = buildList {
+        add(LanguageOption("", systemLabel))
+        tags.zip(labels).forEach { (tag, label) -> add(LanguageOption(tag, label)) }
+        if (value.isNotBlank() && none { it.tag == value }) {
+            add(LanguageOption(value, value))
+        }
+    }
+    SettingsChoiceRow(
+        label = stringResource(R.string.settings_ui_language),
+        options = options.map { it.tag to it.label },
+        selected = value,
+        selectedLabel = options.firstOrNull { it.tag == value }?.label ?: systemLabel,
+        onSelect = onSelect,
+    )
+}
+
+/** A setting with one choice: the current value in a chip that opens its options, the current one checked. */
+@Composable
+private fun <T> SettingsChoiceRow(
+    label: String,
+    options: List<Pair<T, String>>,
+    selected: T,
+    selectedLabel: String,
+    onSelect: (T) -> Unit,
+) {
     val colors = MaterialTheme.iglooColors
     var expanded by remember { mutableStateOf(false) }
 
@@ -159,237 +257,33 @@ internal fun RetentionRow(
                     .padding(horizontal = 14.dp, vertical = 6.dp),
             ) {
                 Text(
-                    text = retentionDaysLabel(value),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurface,
-                )
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                retentionOptions.forEach { opt ->
-                    DropdownMenuItem(
-                        text = { Text(retentionDaysLabel(opt)) },
-                        onClick = {
-                            onSelect(opt)
-                            expanded = false
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun StoriesWindowRow(
-    value: Int,
-    onSelect: (Int) -> Unit,
-) {
-    val colors = MaterialTheme.iglooColors
-    var expanded by remember { mutableStateOf(false) }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { expanded = true }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.settings_stories_window_hours),
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        Box {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colors.surfaceElevated)
-                    .clickable { expanded = true }
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-            ) {
-                Text(
-                    text = storiesWindowHoursLabel(value),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurface,
-                )
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                storiesWindowHourOptions.forEach { opt ->
-                    DropdownMenuItem(
-                        text = { Text(storiesWindowHoursLabel(opt)) },
-                        onClick = {
-                            onSelect(opt)
-                            expanded = false
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-// ─── Starting page row ─────────────────────────────────────────────────────
-
-@Composable
-internal fun StartingPageRow(
-    value: String,
-    onSelect: (String) -> Unit,
-) {
-    val colors = MaterialTheme.iglooColors
-    var expanded by remember { mutableStateOf(false) }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { expanded = true }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.settings_starting_page),
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        Box {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colors.surfaceElevated)
-                    .clickable { expanded = true }
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-            ) {
-                Text(
-                    text = startingPageLabel(value),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurface,
-                )
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                startingPageOptions.forEach { option ->
-                    val label = stringResource(option.labelRes)
-                    DropdownMenuItem(
-                        text = { Text(label) },
-                        onClick = {
-                            onSelect(option.key)
-                            expanded = false
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun MomentsDefaultTabRow(
-    value: String,
-    onSelect: (String) -> Unit,
-) {
-    val colors = MaterialTheme.iglooColors
-    var expanded by remember { mutableStateOf(false) }
-    val allLabel = stringResource(R.string.settings_moments_default_tab_all)
-    val followingLabel = stringResource(R.string.settings_moments_default_tab_following)
-    val storiesLabel = stringResource(R.string.shorts_tab_stories)
-    val options = listOf("all" to allLabel, "following" to followingLabel, "stories" to storiesLabel)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { expanded = true }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.settings_moments_default_tab),
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        Box {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colors.surfaceElevated)
-                    .clickable { expanded = true }
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-            ) {
-                Text(
-                    text = options.firstOrNull { it.first == value }?.second ?: allLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurface,
-                )
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                options.forEach { (key, label) ->
-                    DropdownMenuItem(
-                        text = { Text(label) },
-                        onClick = {
-                            onSelect(key)
-                            expanded = false
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-// ─── App language row ──────────────────────────────────────────────────────
-
-@Composable
-internal fun LanguageRow(
-    value: String,
-    onSelect: (String) -> Unit,
-) {
-    val colors = MaterialTheme.iglooColors
-    val systemLabel = stringResource(R.string.language_system)
-    val tags = stringArrayResource(R.array.supported_locale_tags)
-    val labels = stringArrayResource(R.array.supported_locale_labels)
-    val options = buildList {
-        add(LanguageOption("", systemLabel))
-        tags.zip(labels).forEach { (tag, label) -> add(LanguageOption(tag, label)) }
-        if (value.isNotBlank() && none { it.tag == value }) {
-            add(LanguageOption(value, value))
-        }
-    }
-    val selectedLabel = options.firstOrNull { it.tag == value }?.label ?: systemLabel
-    var expanded by remember { mutableStateOf(false) }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { expanded = true }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.settings_ui_language),
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        Box {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colors.surfaceElevated)
-                    .clickable { expanded = true }
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-            ) {
-                Text(
                     text = selectedLabel,
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurface,
                 )
             }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                options.forEach { option ->
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                offset = DpOffset(0.dp, 6.dp),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                options.forEach { (key, optionLabel) ->
+                    val isSelected = key == selected
                     DropdownMenuItem(
-                        text = { Text(option.label) },
+                        text = {
+                            Text(
+                                text = optionLabel,
+                                color = if (isSelected) colors.primary else colors.onSurface,
+                            )
+                        },
+                        trailingIcon = if (isSelected) {
+                            { Icon(Icons.Default.Check, contentDescription = null, tint = colors.primary) }
+                        } else {
+                            null
+                        },
                         onClick = {
-                            onSelect(option.tag)
+                            onSelect(key)
                             expanded = false
                         },
                     )
