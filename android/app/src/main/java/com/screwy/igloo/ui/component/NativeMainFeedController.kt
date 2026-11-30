@@ -11,7 +11,9 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import coil3.ImageLoader
+import com.screwy.igloo.data.entity.FeedRow
 import com.screwy.igloo.data.entity.ThreadedFeedRow
+import com.screwy.igloo.feed.SocialPostModel
 import com.screwy.igloo.feed.FeedMediaGridModel
 import com.screwy.igloo.feed.buildSocialPostModel
 import com.screwy.igloo.media.MediaResolvers
@@ -53,6 +55,7 @@ internal class NativeMainFeedController(
     private var currentPostIds: List<String> = emptyList()
     private var postIndexByAdapterIndex = IntArray(0)
     private var currentMediaWindow: IntRange? = null
+    private val postModels = SocialPostModelCache()
     private val adapter =
         NativeFeedAdapter(
             imageLoader = imageLoader,
@@ -112,7 +115,11 @@ internal class NativeMainFeedController(
         callbacks: NativeFeedCallbacks,
         isRefreshing: Boolean,
         bufferDurations: PlaybackBufferDurations,
+        bottomInsetPx: Int,
     ) {
+        if (recyclerView.paddingBottom != dp(2) + bottomInsetPx) {
+            recyclerView.setPadding(0, dp(2), 0, dp(2) + bottomInsetPx)
+        }
         if (this.bufferDurations != bufferDurations) {
             val replacement = buildIglooPlayer(
                 context, authTokens, iglooHostProvider, httpCallFactory, bufferDurations, inlinePlayer.applicationLooper,
@@ -139,20 +146,19 @@ internal class NativeMainFeedController(
                 add(
                     NativeFeedAdapterItem.Post(
                         threaded = threaded,
-                        post = buildSocialPostModel(threaded.row, mediaModels),
-                        chainPosts =
-                            threaded.chain.map { row -> buildSocialPostModel(row, mediaModels) },
+                        post = postModels.get(threaded.row, mediaModels),
+                        chainPosts = threaded.chain.map { row -> postModels.get(row, mediaModels) },
                         showFullArticles = callbacks.showFullArticles,
                     )
                 )
             }
         }
+        postModels.endPass()
 
         adapter.submitList(items) {
-            recyclerView.post {
-                restoreInitialScrollAnchorIfNeeded()
-                onViewportChanged()
-            }
+            // Restore before the next layout so a rebuilt list never draws at the top first.
+            restoreInitialScrollAnchorIfNeeded()
+            recyclerView.post { onViewportChanged() }
         }
     }
 
@@ -259,4 +265,43 @@ internal fun nativeFeedMediaWindow(
     val first = firstVisiblePost.coerceIn(0, lastPostIndex)
     val last = lastVisiblePost.coerceIn(first, lastPostIndex)
     return (first - 2).coerceAtLeast(0)..(last + 4).coerceAtMost(lastPostIndex)
+}
+
+/**
+ * Keeps each post's display model until its row or its own media changes, so a
+ * list update (a sync write, a media window move while scrolling) only rebuilds
+ * the posts it touched instead of re-parsing every row's media.
+ */
+internal class SocialPostModelCache {
+    private class Entry(
+        val row: FeedRow,
+        val media: FeedMediaGridModel?,
+        val quoteMedia: FeedMediaGridModel?,
+        val model: SocialPostModel,
+    )
+
+    private var previous = HashMap<String, Entry>()
+    private var current = HashMap<String, Entry>()
+
+    fun get(row: FeedRow, mediaModels: Map<String, FeedMediaGridModel>): SocialPostModel {
+        val item = row.item
+        val key = item.tweetId + "|" + item.reposterChannelId.orEmpty()
+        val media = mediaModels[item.tweetId]
+        val quoteMedia = item.quoteTweetId?.takeIf { it.isNotBlank() }?.let(mediaModels::get)
+        val cached = current[key] ?: previous[key]
+        val entry =
+            if (cached != null && cached.media == media && cached.quoteMedia == quoteMedia && cached.row == row) {
+                cached
+            } else {
+                Entry(row, media, quoteMedia, buildSocialPostModel(row, mediaModels))
+            }
+        current[key] = entry
+        return entry.model
+    }
+
+    /** Drops posts that left the list. */
+    fun endPass() {
+        previous = current
+        current = HashMap(previous.size)
+    }
 }

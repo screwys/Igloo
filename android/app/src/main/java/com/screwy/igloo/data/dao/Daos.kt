@@ -690,6 +690,9 @@ interface ChannelSettingDao {
     @Query("SELECT * FROM channel_settings WHERE channel_id = :channelId")
     fun getByIdFlow(channelId: String): Flow<ChannelSettingEntity?>
 
+    @Query("SELECT channel_id FROM channel_settings WHERE include_reposts = 0")
+    fun repostsDisabledChannelIdsFlow(): Flow<List<String>>
+
     @Query("DELETE FROM channel_settings WHERE channel_id = :channelId")
     suspend fun delete(channelId: String)
 

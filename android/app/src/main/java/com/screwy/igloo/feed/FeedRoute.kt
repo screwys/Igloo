@@ -1,5 +1,6 @@
 package com.screwy.igloo.feed
 
+import com.screwy.igloo.ui.component.FeedScrollMemory
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -42,6 +43,7 @@ fun FeedRoute(
         bookmarkCategories = categories,
         mutedChannelIds = mutedChannelIds,
         mediaModels = mediaModels,
+        scrollMemory = koinInject<FeedScrollMemory>(),
         onRefresh = vm::refresh,
         onNewPostsClick = vm::showNewPosts,
         onChannelClick = { channelId ->

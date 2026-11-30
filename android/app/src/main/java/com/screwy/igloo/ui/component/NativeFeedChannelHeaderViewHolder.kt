@@ -203,7 +203,7 @@ internal class NativeFeedChannelHeaderViewHolder(
                 avatarRequest = loadImage(
                     imageView = imageView,
 					uri = resolved,
-                    widthPx = imageView.layoutParams?.width ?: dp(92),
+					widthPx = imageView.layoutParams?.width ?: dp(92),
                     heightPx = imageView.layoutParams?.height ?: dp(92),
                 )
             }
@@ -236,7 +236,7 @@ internal class NativeFeedChannelHeaderViewHolder(
 				bannerRequest = loadImage(
 					imageView = views.banner,
 					uri = resolved,
-                    widthPx = views.banner.resources.displayMetrics.widthPixels,
+					widthPx = views.banner.resources.displayMetrics.widthPixels,
                     heightPx = dp(NativeChannelHeaderBannerHeightDp),
                 )
 				loadAvatar(views.bannerAvatar, header)
@@ -248,8 +248,6 @@ internal class NativeFeedChannelHeaderViewHolder(
         val request = buildMediaImageRequest(
             context = imageView.context,
             uri = uri,
-            bearerToken = authTokens.bearerTokenSync(),
-            iglooHost = iglooHostProvider.hostSync(),
             widthPx = widthPx,
             heightPx = heightPx,
         )?.newBuilder(imageView.context)

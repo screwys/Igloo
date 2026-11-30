@@ -7,6 +7,7 @@ import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.CachePolicy
 import coil3.size.Precision
 import com.screwy.igloo.i18n.AppLanguageStore
+import com.screwy.igloo.ui.component.FeedScrollMemory
 import io.ktor.client.HttpClient
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
@@ -15,6 +16,7 @@ import org.koin.dsl.module
 @OptIn(ExperimentalCoilApi::class)
 val iglooUiModule = module {
     single { UiEffects() }
+    single { FeedScrollMemory() }
     single { AppLanguageStore(androidContext()) }
     single {
         ImageLoader.Builder(androidContext())

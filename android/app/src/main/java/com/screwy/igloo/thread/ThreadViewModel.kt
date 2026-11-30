@@ -54,6 +54,9 @@ class ThreadViewModel(
     val isFetching = _isFetching.asStateFlow()
     private val _chain = MutableStateFlow<List<FeedRow>>(emptyList())
     val chain: StateFlow<List<FeedRow>> = _chain.asStateFlow()
+    private val _loaded = MutableStateFlow(false)
+    /** False until the local rows have been read once, so the screen doesn't flash "unavailable". */
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
 
     private val mediaModelStore = FeedMediaModelStore(
         db = db,
@@ -124,6 +127,7 @@ class ThreadViewModel(
         val rows = loadThreadRows(tweetId)
         _chain.value = rows
         mediaModelStore.setMediaModelRows(rows)
+        _loaded.value = true
     }
 
     fun toggleLike(tweetId: String, newValue: Boolean) {

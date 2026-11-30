@@ -34,6 +34,7 @@ fun ThreadRoute(
     val vm: ThreadViewModel = koinViewModel()
     val chain by vm.chain.collectAsStateWithLifecycle()
     val isFetching by vm.isFetching.collectAsStateWithLifecycle()
+    val loaded by vm.loaded.collectAsStateWithLifecycle()
     val pendingBookmark by vm.pendingBookmark.collectAsStateWithLifecycle()
     val categories by vm.bookmarkCategories.collectAsStateWithLifecycle()
     val mutedChannelIds by vm.mutedChannelIds.collectAsStateWithLifecycle()
@@ -54,7 +55,8 @@ fun ThreadRoute(
 
     Box(modifier = modifier.fillMaxSize()) {
         if (threadRows.isEmpty()) {
-            Box(
+            // Nothing until the local rows are read, then the fetching or unavailable note.
+            if (loaded) Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(24.dp),

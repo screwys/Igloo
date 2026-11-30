@@ -30,10 +30,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.doOnLayout
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.RecyclerView
 import coil3.ImageLoader
 import coil3.request.Disposable
+import coil3.request.error
+import coil3.request.placeholder
 import coil3.target.ImageViewTarget
 import com.screwy.igloo.R
 import com.screwy.igloo.data.entity.FeedRow
@@ -752,18 +753,16 @@ internal class NativeFeedViewHolder(
                 )
         }
         val sourceChannelId = row.item.reposterChannelId?.takeIf { it.isNotBlank() } ?: channelId
-        scope.launch {
-            if (sourceChannelId.isNotBlank()) {
-                val enabled = callbacks.repostsEnabled(sourceChannelId)
-                items.add(0, NativeFeedMenuItem(
-                    label = context.getString(
-                        if (enabled) R.string.feed_turn_off_retweets else R.string.feed_turn_on_retweets,
-                    ),
-                    action = { callbacks.onRepostsToggle(sourceChannelId, !enabled) },
-                ))
-            }
-            if (anchor.isAttachedToWindow) showNativeFeedPopup(anchor, getColors(), items)
+        if (sourceChannelId.isNotBlank()) {
+            val enabled = callbacks.repostsEnabled(sourceChannelId)
+            items.add(0, NativeFeedMenuItem(
+                label = context.getString(
+                    if (enabled) R.string.feed_turn_off_retweets else R.string.feed_turn_on_retweets,
+                ),
+                action = { callbacks.onRepostsToggle(sourceChannelId, !enabled) },
+            ))
         }
+        showNativeFeedPopup(anchor, getColors(), items)
     }
 
     private fun threadAncestorActions(
@@ -1043,9 +1042,8 @@ internal class NativeFeedViewHolder(
             val dimensions = nativeSingleMediaDimensions(gridWidthPx, aspect)
             val frame =
                 FrameLayout(container.context).apply {
-                    setBackgroundColor(Color.TRANSPARENT)
                     clipToOutline = true
-                    background = roundedFill(Color.TRANSPARENT, dp(8))
+                    background = roundedFill(colors.surface, dp(8))
                 }
             frame.layoutParams =
                 LinearLayout.LayoutParams(dimensions.widthPx, dimensions.heightPx).apply {
@@ -1348,9 +1346,10 @@ internal class NativeFeedViewHolder(
 
         if (cell.descriptor.isVideo) {
             val playerView =
-                PlayerView(parent.context).apply {
-                    useController = false
+                // Texture surface: a SurfaceView ignores alpha and would cover the poster in black until the first frame.
+                createComposePlayerView(parent.context).apply {
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    background = null
                     setShutterBackgroundColor(Color.TRANSPARENT)
                     visibility = View.GONE
                     alpha = 0f
@@ -1388,8 +1387,9 @@ internal class NativeFeedViewHolder(
         imageView.tag = requestKey
         avatarJobs.remove(imageView)?.cancel()
         avatarRequests.remove(imageView)?.dispose()
-        imageView.setImageDrawable(null)
-        imageView.background = roundedFill(getColors().surfaceVariant, dp(999))
+        // The card shares surfaceVariant, so the empty circle needs its own fill and icon.
+        imageView.background = roundedFill(getColors().surface, dp(999))
+        imageView.setImageDrawable(avatarPlaceholder(imageView.context))
 
         if (channelId.isBlank()) return
 
@@ -1404,23 +1404,31 @@ internal class NativeFeedViewHolder(
 
     private fun loadAvatarUri(imageView: ImageView, uri: MediaUri) {
         avatarRequests.remove(imageView)?.dispose()
-        imageView.setImageDrawable(null)
+        val placeholder = avatarPlaceholder(imageView.context)
         val request =
             buildMediaImageRequest(
                     context = imageView.context,
                     uri = uri,
-                    bearerToken = authTokens.bearerTokenSync(),
-                    iglooHost = iglooHostProvider.hostSync(),
                     widthPx = dp(48),
                     heightPx = dp(48),
                 )
                 ?.newBuilder(imageView.context)
+                ?.placeholder(placeholder)
+                ?.error(placeholder)
                 ?.target(ImageViewTarget(imageView))
                 ?.build()
         if (request != null) {
             avatarRequests[imageView] = imageLoader.enqueue(request)
+        } else {
+            imageView.setImageDrawable(placeholder)
         }
     }
+
+    private fun avatarPlaceholder(context: android.content.Context): android.graphics.drawable.Drawable? =
+        context.getDrawable(R.drawable.ic_feed_person_24)?.mutate()?.let { icon ->
+            icon.setTint(getColors().onSurfaceFaint)
+            android.graphics.drawable.InsetDrawable(icon, dp(9))
+        }
 
     private fun cancelAvatarJobs() {
         avatarJobs.values.forEach { it.cancel() }
@@ -1446,8 +1454,6 @@ internal class NativeFeedViewHolder(
             buildMediaImageRequest(
                     context = imageView.context,
                     uri = uri,
-                    bearerToken = authTokens.bearerTokenSync(),
-                    iglooHost = iglooHostProvider.hostSync(),
                     widthPx =
                         widthPx.takeIf { it > 0 } ?: imageView.resources.displayMetrics.widthPixels,
                     heightPx =

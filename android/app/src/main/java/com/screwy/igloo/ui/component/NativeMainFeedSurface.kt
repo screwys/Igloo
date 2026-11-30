@@ -5,6 +5,7 @@ package com.screwy.igloo.ui.component
 
 import android.widget.ImageView
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -47,6 +48,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,6 +59,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.OrientationHelper
 import coil3.ImageLoader
 import com.screwy.igloo.R
 import com.screwy.igloo.data.IglooDatabase
@@ -73,11 +76,13 @@ import com.screwy.igloo.outbox.OutboxWriter
 import com.screwy.igloo.outbox.OutboxKind
 import com.screwy.igloo.ui.UiEffects
 import com.screwy.igloo.ui.UiEffect
+import com.screwy.igloo.ui.nav.LocalBottomBarInset
 import com.screwy.igloo.ui.nav.RouteRegistry
 import com.screwy.igloo.outbox.pendingFeedActionOverrides
 import com.screwy.igloo.ui.UiState
 import com.screwy.igloo.ui.theme.iglooColors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -161,6 +166,7 @@ internal fun NativeFeedSurface(
     onRowClick: (FeedRow) -> Unit = {},
     onQuoteOpen: (FeedRow) -> Unit = {},
     onProfileOpen: (SocialPostModel) -> Unit = { post -> onChannelClick(post.author.channelId) },
+    scrollMemory: FeedScrollMemory? = null,
 ) {
     val context = LocalContext.current
     val imageLoader: ImageLoader = koinInject()
@@ -173,18 +179,21 @@ internal fun NativeFeedSurface(
     val outbox: OutboxWriter = koinInject()
     val effects: UiEffects = koinInject()
     val scope = rememberCoroutineScope()
-    val useEmbedFriendlyShareLinks by prefs.shareEmbedFriendlyLinks()
+    val useEmbedFriendlyShareLinks by remember(prefs) { prefs.shareEmbedFriendlyLinks() }
         .collectAsStateWithLifecycle(initialValue = PreferencesRepo.Defaults.SHARE_EMBED_FRIENDLY_LINKS)
-    val showAccountRegion by prefs.flowBool(PreferencesRepo.Keys.SHOW_X_ACCOUNT_REGION, true)
+    val showAccountRegion by remember(prefs) { prefs.flowBool(PreferencesRepo.Keys.SHOW_X_ACCOUNT_REGION, true) }
         .collectAsStateWithLifecycle(initialValue = true)
-    val accountRegionEnabled by prefs.flowBool(PreferencesRepo.Keys.X_ACCOUNT_REGION_ENABLED, true)
+    val accountRegionEnabled by remember(prefs) { prefs.flowBool(PreferencesRepo.Keys.X_ACCOUNT_REGION_ENABLED, true) }
         .collectAsStateWithLifecycle(initialValue = true)
-    val showCommunityNotes by prefs.flowBool(PreferencesRepo.Keys.SHOW_X_COMMUNITY_NOTES, true)
+    val showCommunityNotes by remember(prefs) { prefs.flowBool(PreferencesRepo.Keys.SHOW_X_COMMUNITY_NOTES, true) }
         .collectAsStateWithLifecycle(initialValue = true)
-    val communityNotesEnabled by prefs.flowBool(PreferencesRepo.Keys.X_COMMUNITY_NOTES_ENABLED, true)
+    val communityNotesEnabled by remember(prefs) { prefs.flowBool(PreferencesRepo.Keys.X_COMMUNITY_NOTES_ENABLED, true) }
         .collectAsStateWithLifecycle(initialValue = true)
-    val pendingFeedActionRows by db.outboxDao().pendingFeedActionRowsFlow()
+    val pendingFeedActionRows by remember(db) { db.outboxDao().pendingFeedActionRowsFlow() }
         .collectAsStateWithLifecycle(initialValue = emptyList())
+    val repostsDisabledChannelIds by remember(db) {
+        db.channelSettingDao().repostsDisabledChannelIdsFlow().map { it.toSet() }
+    }.collectAsStateWithLifecycle(initialValue = emptySet())
     val displayRows = remember(rows, pendingFeedActionRows, showAccountRegion, accountRegionEnabled,
         showCommunityNotes, communityNotesEnabled) {
         nativeFeedRowsWithPendingActionOverrides(
@@ -239,7 +248,7 @@ internal fun NativeFeedSurface(
             onQuoteOpen = onQuoteOpen,
             onRequestUnfollowConfirmation = { pendingUnfollowChannelId = it },
             onRequestMuteConfirmation = { pendingMuteAction = it },
-            repostsEnabled = { channelId -> db.channelSettingDao().getById(channelId)?.includeReposts != 0 },
+            repostsEnabled = { channelId -> channelId !in repostsDisabledChannelIds },
             onRepostsToggle = { channelId, enabled ->
                 scope.launch {
                     outbox.enqueue(OutboxKind.ChannelSetting(channelId, "include_reposts", if (enabled) 1L else 0L))
@@ -257,12 +266,12 @@ internal fun NativeFeedSurface(
         )
     )
     val seenBatcher = remember(onSeenReached) { SeenBatcher(onSeenReached) }
-    var showScrollToTop by remember { mutableStateOf(false) }
+    var showScrollToTop by rememberSaveable { mutableStateOf(false) }
     var scrollAnchorRowId by rememberSaveable { mutableStateOf<String?>(null) }
     var scrollAnchorOffsetPx by rememberSaveable { mutableStateOf(0) }
-    val buffering by remember(prefs) { prefs.playbackBuffering() }
-        .collectAsStateWithLifecycle(initialValue = null)
-    val bufferDurations = buffering?.durations ?: return
+    val buffering by prefs.playbackBufferingState.collectAsStateWithLifecycle()
+    val bufferDurations = buffering.durations
+    val bottomInsetPx = with(LocalDensity.current) { LocalBottomBarInset.current.roundToPx() }
     val controller = remember(context, imageLoader, authTokens, iglooHostProvider, mediaResolvers, seenBatcher) {
         NativeMainFeedController(
             context = context,
@@ -276,11 +285,12 @@ internal fun NativeFeedSurface(
             callbacks = currentCallbacks,
             seenBatcher = seenBatcher,
             onScrollToTopVisibility = { showScrollToTop = it },
-            initialScrollAnchor = NativeFeedScrollAnchor(
+            initialScrollAnchor = scrollMemory?.anchor ?: NativeFeedScrollAnchor(
                 rowId = scrollAnchorRowId,
                 offsetPx = scrollAnchorOffsetPx,
             ),
             onScrollAnchorChanged = { anchor ->
+                scrollMemory?.anchor = anchor
                 scrollAnchorRowId = anchor.rowId
                 scrollAnchorOffsetPx = anchor.offsetPx
             },
@@ -293,13 +303,6 @@ internal fun NativeFeedSurface(
             delay(3_000L)
             seenBatcher.flush()
         }
-    }
-
-    LaunchedEffect(rows) {
-        val mediaRows = rows
-            .take(16)
-            .flatMap { threaded -> threaded.chain + threaded.row }
-        onMediaRowsChanged(mediaRows)
     }
 
     DisposableEffect(lifecycleOwner, controller, seenBatcher) {
@@ -347,6 +350,7 @@ internal fun NativeFeedSurface(
                             callbacks = currentCallbacks,
                             isRefreshing = isRefreshing,
                             bufferDurations = bufferDurations,
+                            bottomInsetPx = bottomInsetPx,
                         )
                     },
                     modifier = Modifier
@@ -362,7 +366,7 @@ internal fun NativeFeedSurface(
             }
 
             AnimatedVisibility(
-                visible = showNewPostsPill,
+                visibleState = rememberInitialVisibility(showNewPostsPill),
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier
@@ -379,7 +383,7 @@ internal fun NativeFeedSurface(
             }
 
             AnimatedVisibility(
-                visible = showScrollToTop && pendingBookmark == null,
+                visibleState = rememberInitialVisibility(showScrollToTop && pendingBookmark == null),
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier
@@ -657,7 +661,7 @@ internal data class NativeFeedCallbacks(
     val onHeaderOpenInPlatform: () -> Unit,
     val useEmbedFriendlyShareLinks: Boolean,
     val showFullArticles: Boolean = false,
-    val repostsEnabled: suspend (String) -> Boolean = { true },
+    val repostsEnabled: (String) -> Boolean = { true },
     val onRepostsToggle: (String, Boolean) -> Unit = { _, _ -> },
     val onFeedSettings: () -> Unit = {},
 )
@@ -676,6 +680,11 @@ internal data class NativeFeedMenuItem(
     val action: () -> Unit,
 )
 
+/** The main feed's position, kept app-wide because switching tabs can pop the feed screen. */
+internal class FeedScrollMemory {
+    var anchor: NativeFeedScrollAnchor? = null
+}
+
 internal data class NativeFeedScrollAnchor(
     val rowId: String?,
     val offsetPx: Int,
@@ -688,11 +697,18 @@ internal fun nativeFeedScrollAnchor(
     val adapterIndex = layoutManager.findFirstVisibleItemPosition()
     val item = items.getOrNull(adapterIndex) as? NativeFeedAdapterItem.Post
     val view = layoutManager.findViewByPosition(adapterIndex)
+    // scrollToPositionWithOffset places the item's decorated start (margins included) from the padded edge.
+    val helper = OrientationHelper.createVerticalHelper(layoutManager)
     return NativeFeedScrollAnchor(
         rowId = item?.id,
-        offsetPx = view?.top ?: 0,
+        offsetPx = view?.let { helper.getDecoratedStart(it) - helper.startAfterPadding } ?: 0,
     )
 }
+
+/** Starts at [visible] so a rebuilt screen shows its pill or button without fading it in again. */
+@Composable
+private fun rememberInitialVisibility(visible: Boolean): MutableTransitionState<Boolean> =
+    remember { MutableTransitionState(visible) }.apply { targetState = visible }
 
 internal fun nativeFeedRestoreAdapterIndex(
     items: List<NativeFeedAdapterItem>,
