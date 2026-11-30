@@ -619,12 +619,16 @@ func (s *Server) handleAndroidSyncAssetFile(w http.ResponseWriter, r *http.Reque
 		writeJSONError(w, http.StatusBadRequest, "invalid_asset_revision", "asset id and positive revision are required")
 		return
 	}
-	if !s.tryAcquireAndroidSyncAssetServeSlot() {
-		w.Header().Set("Retry-After", strconv.Itoa(androidSyncAssetRetryAfterSecs))
-		http.Error(w, "asset server busy", http.StatusTooManyRequests)
-		return
+	// Only the background drain shares the serve slots; the app's on-screen
+	// image and video loads of the same files are never refused.
+	if r.Header.Get(androidSyncDrainHeader) != "" {
+		if !s.tryAcquireAndroidSyncAssetServeSlot() {
+			w.Header().Set("Retry-After", strconv.Itoa(androidSyncAssetRetryAfterSecs))
+			http.Error(w, "asset server busy", http.StatusTooManyRequests)
+			return
+		}
+		defer s.releaseAndroidSyncAssetServeSlot()
 	}
-	defer s.releaseAndroidSyncAssetServeSlot()
 	asset, err := s.db.GetAndroidSyncAssetByID(assetID)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "asset_lookup_failed", "asset lookup failed")

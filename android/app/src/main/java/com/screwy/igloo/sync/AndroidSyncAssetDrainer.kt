@@ -8,6 +8,7 @@ import com.screwy.igloo.net.Reachability
 import com.screwy.igloo.net.ServerBaseUrlProvider
 import com.screwy.igloo.net.AndroidSyncHttpException
 import com.screwy.igloo.net.ANDROID_SYNC_ASSET_PACK_PATH
+import com.screwy.igloo.net.ANDROID_SYNC_DRAIN_HEADER
 import com.screwy.igloo.net.androidSyncAssetPath
 import com.screwy.igloo.net.iglooJson
 import io.ktor.client.HttpClient
@@ -214,6 +215,7 @@ internal class AndroidSyncAssetDrainer(
                         connectTimeoutMillis = ASSET_CONNECT_TIMEOUT_MS
                         socketTimeoutMillis = ASSET_SOCKET_TIMEOUT_MS
                     }
+                    header(ANDROID_SYNC_DRAIN_HEADER, "1")
                     if (resumeAt > 0) header(HttpHeaders.Range, "bytes=$resumeAt-")
                 }
                 .execute { response ->

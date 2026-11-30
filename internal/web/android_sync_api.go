@@ -18,8 +18,10 @@ import (
 const (
 	androidSyncAssetServeLimit     = 4
 	androidSyncAssetRetryAfterSecs = 30
-	androidSyncFeedRankMaxRows     = 5000
-	youtubeCommentsCap             = 50
+	// androidSyncDrainHeader marks the client's background asset downloads.
+	androidSyncDrainHeader     = "X-Igloo-Sync-Drain"
+	androidSyncFeedRankMaxRows = 5000
+	youtubeCommentsCap         = 50
 )
 
 type androidSyncFeedPayload struct {
