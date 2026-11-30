@@ -83,7 +83,6 @@ private data class RelativeTimeLabel(
 private fun relativeTimeLabel(
     publishedAtMs: Long,
     nowMs: Long = System.currentTimeMillis(),
-    useWeeks: Boolean = true,
 ): RelativeTimeLabel {
     val deltaMs = (nowMs - publishedAtMs).coerceAtLeast(0)
     val seconds = TimeUnit.MILLISECONDS.toSeconds(deltaMs)
@@ -95,7 +94,7 @@ private fun relativeTimeLabel(
         minutes < 60 -> RelativeTimeLabel(R.string.time_minutes_ago, minutes.toInt())
         hours < 24 -> RelativeTimeLabel(R.string.time_hours_ago, hours.toInt())
         days < 7 -> RelativeTimeLabel(R.string.time_days_ago, days.toInt())
-        useWeeks && days < 30 -> RelativeTimeLabel(R.string.time_weeks_ago, (days / 7).toInt())
+        days < 30 -> RelativeTimeLabel(R.string.time_weeks_ago, (days / 7).toInt())
         days < 365 -> RelativeTimeLabel(R.string.time_months_ago, (days / 30).toInt())
         else -> RelativeTimeLabel(R.string.time_years_ago, (days / 365).toInt())
     }
@@ -105,10 +104,9 @@ internal fun localizedRelativeTime(
     context: Context,
     publishedAtMs: Long,
     nowMs: Long = System.currentTimeMillis(),
-    useWeeks: Boolean = true,
 ): String {
     if (publishedAtMs <= 0L) return ""
-    val label = relativeTimeLabel(publishedAtMs, nowMs, useWeeks)
+    val label = relativeTimeLabel(publishedAtMs, nowMs)
     return if (label.count == null) {
         context.getString(label.resId)
     } else {
@@ -120,10 +118,9 @@ internal fun localizedRelativeTime(
 internal fun localizedRelativeTime(
     publishedAtMs: Long,
     nowMs: Long = System.currentTimeMillis(),
-    useWeeks: Boolean = true,
 ): String {
     if (publishedAtMs <= 0L) return ""
-    val label = relativeTimeLabel(publishedAtMs, nowMs, useWeeks)
+    val label = relativeTimeLabel(publishedAtMs, nowMs)
     return if (label.count == null) {
         stringResource(label.resId)
     } else {

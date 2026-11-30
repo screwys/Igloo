@@ -160,7 +160,7 @@ internal fun CommentRow(
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
-                    text = localizedRelativeTime(comment.publishedAt, useWeeks = false),
+                    text = localizedRelativeTime(comment.publishedAt),
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.onSurfaceFaint,
                 )
