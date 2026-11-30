@@ -68,6 +68,13 @@ android {
                 "proguard-rules.pro"
             )
         }
+        // What `just build-android` installs: release optimizations, signed with the debug
+        // key so it updates the existing local install in place.
+        create("local") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+        }
         create("devtest") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".devtest"

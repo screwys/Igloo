@@ -3,7 +3,7 @@
 # Single :app module. Builds on host (JDK + Gradle), installs via host adb.
 #
 # Usage:
-#   ./build.sh                              # assembleDebug + install on device
+#   ./build.sh                              # assembleLocal (optimized, debug-signed) + install on device
 #   ./build.sh compile                      # compileDebugKotlin only (no APK)
 #   ./build.sh apk                          # assembleDebug, no install
 #   ./build.sh test [ClassName]             # devtest JVM unit tests (optionally filtered)
@@ -73,11 +73,11 @@ fi
 
 # ── Default: Build APK + Install ──
 
-./gradlew :app:assembleDebug
+./gradlew :app:assembleLocal
 echo ""
 echo "✅ Build successful!"
 
-apk_path="app/build/outputs/apk/debug/app-debug.apk"
+apk_path="app/build/outputs/apk/local/app-local.apk"
 if [ ! -f "$apk_path" ]; then
     echo "❌ APK not found at $apk_path"
     exit 1
@@ -90,10 +90,11 @@ fi
 
 echo "📱 Installing APK..."
 
-# First online device; short retry for adb startup.
-adb_serial=""
+# $ANDROID_SERIAL, else the first online phone over any emulator; short retry for adb startup.
+adb_serial="${ANDROID_SERIAL:-}"
 for attempt in 1 2 3 4 5; do
-    adb_serial="$(adb devices | awk -F'\t' 'NR>1 && $2=="device" {print $1; exit}')"
+    [ -n "$adb_serial" ] && break
+    adb_serial="$(adb devices | awk -F'\t' 'NR>1 && $2=="device" {print ($1 ~ /^emulator-/ ? "1" : "0") "\t" $1}' | sort -s -k1,1 | head -n1 | cut -f2)"
     [ -n "$adb_serial" ] && break
     sleep 1
 done
