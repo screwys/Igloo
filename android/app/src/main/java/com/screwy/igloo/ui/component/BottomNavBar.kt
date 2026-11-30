@@ -38,8 +38,7 @@ private val TABS = listOf(
 )
 
 /**
- * Material3 `NavigationBar`. Tab selection tracks the back stack
- * (including the nested `moments-graph`). Taps use saveState/restoreState round-tripping.
+ * Material3 `NavigationBar`. Tab selection tracks the back stack.
  */
 @Composable
 fun BottomNavBar(

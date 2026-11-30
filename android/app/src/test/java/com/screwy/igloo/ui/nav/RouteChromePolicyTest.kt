@@ -14,7 +14,7 @@ class RouteChromePolicyTest {
         listOf("feed", "videos", "bookmarks", "liked", "channel/{channel_id}").forEach { route ->
             val policy = routeChromePolicyFor(route)
 
-            assertSame(TopChrome.ScrollAwayAppBar, policy.topChrome)
+            assertSame(TopChrome.AppBar, policy.topChrome)
             assertTrue(policy.usesScaffoldTopBar)
             assertEquals(BottomChrome.Visible, policy.bottomChrome)
             assertEquals(DrawerChrome.Enabled, policy.drawerChrome)
@@ -38,7 +38,7 @@ class RouteChromePolicyTest {
 
             assertSame(TopChrome.ContentOwnsTopInset, policy.topChrome)
             assertFalse(policy.usesScaffoldTopBar)
-            assertEquals(BottomChrome.Visible, policy.bottomChrome)
+            assertEquals(BottomChrome.Pinned, policy.bottomChrome)
             assertEquals(DrawerChrome.Enabled, policy.drawerChrome)
         }
     }
@@ -66,7 +66,7 @@ class RouteChromePolicyTest {
     fun themePreservesExistingScaffoldTopBarException() {
         val policy = routeChromePolicyFor("settings/theme")
 
-        assertSame(TopChrome.ScrollAwayAppBar, policy.topChrome)
+        assertSame(TopChrome.AppBar, policy.topChrome)
         assertTrue(policy.usesScaffoldTopBar)
     }
 
@@ -84,7 +84,7 @@ class RouteChromePolicyTest {
         assertEquals(DrawerChrome.Disabled, player.wideDrawerChrome)
 
         val thread = routeChromePolicyFor("tweet/{tweet_id}")
-        assertSame(TopChrome.ScrollAwayAppBar, thread.topChrome)
+        assertSame(TopChrome.AppBar, thread.topChrome)
         assertEquals(TopBarTitle.Resource(R.string.label_thread), thread.topBarTitle)
         assertEquals(BottomChrome.Hidden, thread.bottomChrome)
         assertEquals(DrawerChrome.Disabled, thread.drawerChrome)

@@ -1,5 +1,7 @@
 package com.screwy.igloo.settings.components
 
+import com.screwy.igloo.ui.nav.LocalBottomBarInset
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -31,7 +33,7 @@ internal fun SettingsSubScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(bottom = 24.dp),
+            .padding(bottom = 24.dp + LocalBottomBarInset.current),
     ) {
         ScreenHeader(
             title = title,

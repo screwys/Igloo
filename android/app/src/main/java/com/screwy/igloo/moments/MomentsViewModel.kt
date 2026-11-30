@@ -164,9 +164,8 @@ internal fun momentsPlayerScope(tab: String): String =
     if (PreferencesRepo.Defaults.normalizeMomentsTab(tab) == "following") "following" else "all"
 
 /**
- * Nav-graph-scoped ViewModel shared by `MomentsRoute` (the TikTok-style player) and
- * `AllMomentsRoute` (the 3-column grid). Both presentations resolve this VM against the
- * `moments-graph` ViewModelStore. Grid thumbnails are resolved eagerly because the grid is a
+ * App-scoped ViewModel shared by `MomentsRoute` (the TikTok-style player) and
+ * `AllMomentsRoute` (the 3-column grid), resolved against the root nav graph's ViewModelStore. Grid thumbnails are resolved eagerly because the grid is a
  * thumbnail surface. The player list
  * is intentionally cheap: it emits metadata only, and the player resolves
  * stream/thumbnail/bookmark state lazily for the current and neighboring pages.

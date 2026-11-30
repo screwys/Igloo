@@ -31,7 +31,8 @@ import com.screwy.igloo.ui.component.DeleteDownloadedVideoDialog
 import com.screwy.igloo.ui.component.VideoBinaryAction
 import com.screwy.igloo.ui.component.VideoGrid
 import com.screwy.igloo.ui.nav.IglooNavigationSource
-import com.screwy.igloo.ui.nav.MainScaffold
+import com.screwy.igloo.ui.nav.RouteFrame
+import androidx.navigation.NavBackStackEntry
 import com.screwy.igloo.ui.nav.rememberIglooNavigator
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -46,14 +47,15 @@ import org.koin.compose.koinInject
 fun VideosRoute(
     navController: NavController,
     broadcastsVm: BroadcastsViewModel,
+    entry: NavBackStackEntry,
     modifier: Modifier = Modifier,
 ) {
     val playback by broadcastsVm.activePlayback.collectAsStateWithLifecycle()
     val preparing by broadcastsVm.isPreparingPlayback.collectAsStateWithLifecycle()
     DisposableEffect(broadcastsVm) { onDispose { broadcastsVm.closePlayback() } }
 
-    // Keep live playback outside the shell that changes branches on rotation.
-    MainScaffold(navController) {
+    // Keep live playback outside the screen frame.
+    RouteFrame(entry = entry, navController = navController) {
         VideosContent(navController, broadcastsVm, modifier)
     }
     if (preparing) Dialog(onDismissRequest = broadcastsVm::closePlayback) {

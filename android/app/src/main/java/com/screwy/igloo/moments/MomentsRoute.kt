@@ -34,7 +34,7 @@ import org.koin.compose.koinInject
 /**
  * Moments tab: TikTok-style vertical video pager.
  *
- * The player and grid are two presentations of one graph-owned session. Switching between them
+ * The player and grid are two presentations of one app-scoped session. Switching between them
  * never navigates or reconstructs the player playlist.
  */
 @Composable
@@ -42,8 +42,11 @@ fun MomentsRoute(
     navController: NavController,
     modifier: Modifier = Modifier,
 ) {
-    val backStackEntry = rememberMomentsGraphBackStackEntry(navController) ?: return
-    val vm: MomentsViewModel = koinViewModel(viewModelStoreOwner = backStackEntry)
+    // App-scoped like the Videos broadcasts: switching tabs pops the Moments graph, and
+    // Moments keeps its playlist and position across that.
+    val vm: MomentsViewModel = koinViewModel(
+        viewModelStoreOwner = remember(navController) { navController.getBackStackEntry(navController.graph.id) },
+    )
 
     val playerRouteState by vm.playerRouteState.collectAsStateWithLifecycle()
     val gridRouteState by vm.gridRouteState.collectAsStateWithLifecycle()
@@ -57,7 +60,7 @@ fun MomentsRoute(
     val liveDirectory: TikTokLives = koinInject()
     val lives by liveDirectory.current.collectAsStateWithLifecycle()
     val prefs: PreferencesRepo = koinInject()
-    val useEmbedFriendlyShareLinks by prefs.shareEmbedFriendlyLinks()
+    val useEmbedFriendlyShareLinks by remember(prefs) { prefs.shareEmbedFriendlyLinks() }
         .collectAsStateWithLifecycle(initialValue = PreferencesRepo.Defaults.SHARE_EMBED_FRIENDLY_LINKS)
     var showStoryTray by remember { mutableStateOf(false) }
     var playbackSpeed by rememberSaveable { mutableStateOf(1f) }

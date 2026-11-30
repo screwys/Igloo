@@ -1,7 +1,22 @@
 package com.screwy.igloo.ui.nav
 
-import android.graphics.Rect
-import android.view.View
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.navigation.NavBackStackEntry
+import kotlinx.coroutines.flow.flowOf
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -9,7 +24,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -19,7 +33,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,7 +42,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -38,7 +50,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,10 +60,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.view.ViewCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -132,8 +141,16 @@ fun ApplyOverlayChrome(state: OverlayChromeState) {
 }
 
 /**
- * Scaffold for routes that want the drawer + bottom bar + global UiEffects handling.
- * Login and the fullscreen Player route opt out (render their composable directly).
+ * Bottom space a screen's scrolling content should leave for the floating bottom bar.
+ * The bar slides away while scrolling, so lists pad their content instead of the
+ * screen shrinking around the bar.
+ */
+val LocalBottomBarInset = compositionLocalOf { 0.dp }
+
+/**
+ * App shell around the NavHost: drawer or wide sidebar, the floating bottom bar,
+ * snackbars and global UiEffects. It stays composed across navigation so chrome
+ * never rebuilds between screens; each screen draws its own top bar in [RouteFrame].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -143,18 +160,12 @@ fun MainScaffold(
 ) {
     val uiEffects: UiEffects = koinInject()
     val authRepo: AuthRepo = koinInject()
-    val channelDao: ChannelDao = koinInject()
-    val channelProfileDao: ChannelProfileDao = koinInject()
     val resources = LocalResources.current
+    val density = LocalDensity.current
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val overlayChromeController = remember { OverlayChromeController() }
-    val topBarState = rememberTopAppBarState()
-    val topBarScrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(topBarState)
-    val edgeDrawerWidth = 56.dp
-    val edgeDrawerExclusionPx = with(LocalDensity.current) { edgeDrawerWidth.roundToPx() }
-    val rootView = LocalView.current
     var showLogoutConfirmation by remember { mutableStateOf(false) }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
@@ -164,70 +175,31 @@ fun MainScaffold(
     val wideSidebarEnabled = adaptiveLayout.isWide && chromePolicy.wideDrawerChrome == DrawerChrome.Enabled
     val fullscreenOverlayActive = overlayChromeController.state == OverlayChromeState.FullscreenMedia
     val showPermanentSidebar = wideSidebarEnabled && !fullscreenOverlayActive
-    val channelId = backStackEntry?.arguments?.getString("channel_id")
-    val emptyChannelState = remember { mutableStateOf<com.screwy.igloo.data.entity.ChannelEntity?>(null) }
-    val emptyProfileState = remember { mutableStateOf<com.screwy.igloo.data.entity.ChannelProfileEntity?>(null) }
-    val channelState: State<com.screwy.igloo.data.entity.ChannelEntity?> = channelId
-        ?.takeIf { it.isNotBlank() }
-        ?.let { channelDao.getByIdFlow(it).collectAsStateWithLifecycle(initialValue = null) }
-        ?: emptyChannelState
-    val channelProfileState: State<com.screwy.igloo.data.entity.ChannelProfileEntity?> = channelId
-        ?.takeIf { it.isNotBlank() }
-        ?.let { channelProfileDao.getByIdFlow(it).collectAsStateWithLifecycle(initialValue = null) }
-        ?: emptyProfileState
-    val channel by channelState
-    val channelProfile by channelProfileState
-
-    fun openDrawer() {
-        if (!compactDrawerEnabled) return
-        coroutineScope.launch {
-            drawerState.open()
-        }
-    }
-    val drawerController = remember(compactDrawerEnabled) { DrawerController(::openDrawer) }
-
-    DisposableEffect(rootView, edgeDrawerExclusionPx, compactDrawerEnabled) {
-        if (!compactDrawerEnabled) {
-            ViewCompat.setSystemGestureExclusionRects(rootView, emptyList())
-            return@DisposableEffect onDispose { }
-        }
-
-        fun updateExclusion(view: View) {
-            ViewCompat.setSystemGestureExclusionRects(
-                view,
-                listOf(Rect(0, 0, edgeDrawerExclusionPx, view.height)),
-            )
-        }
-
-        val listener = View.OnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-            updateExclusion(view)
-        }
-        rootView.addOnLayoutChangeListener(listener)
-        updateExclusion(rootView)
-
-        onDispose {
-            rootView.removeOnLayoutChangeListener(listener)
-            ViewCompat.setSystemGestureExclusionRects(rootView, emptyList())
+    val currentCompactDrawerEnabled by rememberUpdatedState(compactDrawerEnabled)
+    val drawerController = remember {
+        DrawerController {
+            if (currentCompactDrawerEnabled) coroutineScope.launch { drawerState.open() }
         }
     }
 
-    val suppressTopBar: Boolean = !chromePolicy.usesScaffoldTopBar ||
-        overlayChromeController.state.hidesScaffoldTopBar
-    val showTopBarBackButton = shouldShowScaffoldBackButton(
-        route = currentRoute,
-        wideLayout = adaptiveLayout.isWide,
-        compactDrawerEnabled = compactDrawerEnabled,
-    )
-    val topBarTitle = when (val title = chromePolicy.topBarTitle) {
-        is TopBarTitle.Static -> title.value
-        is TopBarTitle.Resource -> stringResource(title.id)
-        TopBarTitle.Channel -> channelProfile?.displayName
-            ?.takeIf { it.isNotBlank() }
-            ?: channel?.name?.takeIf { it.isNotBlank() }
-            ?: channelProfile?.handle?.takeIf { it.isNotBlank() }
-            ?: stringResource(R.string.label_channel)
-        TopBarTitle.None -> null
+    val showBottomBar = !adaptiveLayout.isWide &&
+        chromePolicy.showsBottomNav &&
+        !overlayChromeController.state.hidesBottomNav
+    var bottomBarScrolledAway by remember { mutableStateOf(false) }
+    var bottomBarHeightPx by remember { mutableIntStateOf(0) }
+    LaunchedEffect(currentRoute) { bottomBarScrolledAway = false }
+    val hidesOnScroll = chromePolicy.bottomChrome == BottomChrome.Visible
+    val bottomBarScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (consumed.y < -BottomBarScrollThresholdPx) bottomBarScrolledAway = true
+                else if (consumed.y > BottomBarScrollThresholdPx) bottomBarScrolledAway = false
+                return Offset.Zero
+            }
+        }
     }
+    val bottomBarVisible = showBottomBar && !(hidesOnScroll && bottomBarScrolledAway)
+    val bottomBarInset = if (showBottomBar) with(density) { bottomBarHeightPx.toDp() } else 0.dp
 
     LaunchedEffect(resources) {
         uiEffects.flow.collect { effect ->
@@ -261,72 +233,44 @@ fun MainScaffold(
         }
     }
 
-    val scaffoldContent: @Composable () -> Unit = {
-        Scaffold(
-            modifier = if (!suppressTopBar && chromePolicy.usesScaffoldTopBar) {
-                Modifier.nestedScroll(topBarScrollBehavior.nestedScrollConnection)
-            } else {
-                Modifier
-            },
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = {
-                if (!suppressTopBar) {
-                    val navigationIcon: @Composable () -> Unit = {
-                        if (compactDrawerEnabled) {
-                            IconButton(onClick = ::openDrawer) {
-                                Icon(Icons.Default.Menu, stringResource(R.string.action_open_drawer))
-                            }
-                        } else if (showTopBarBackButton) {
-                            IconButton(onClick = { navController.popBackStack() }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back))
-                            }
-                        }
-                    }
-                    val colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.iglooColors.surface,
-                        titleContentColor = MaterialTheme.iglooColors.onSurface,
-                        navigationIconContentColor = MaterialTheme.iglooColors.onSurface,
-                    )
-                    TopAppBar(
-                        title = {
-                            if (!topBarTitle.isNullOrBlank()) {
-                                Text(
-                                    text = topBarTitle,
-                                    maxLines = 1,
-                                )
-                            }
-                        },
-                        navigationIcon = navigationIcon,
-                        colors = colors,
-                        scrollBehavior = topBarScrollBehavior,
-                    )
-                }
-            },
-            bottomBar = {
-                if (!adaptiveLayout.isWide &&
-                    chromePolicy.showsBottomNav &&
-                    !overlayChromeController.state.hidesBottomNav
-                ) {
-                    BottomNavBar(navController = navController)
-                }
-            },
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-        ) { paddingValues ->
-            AdaptiveContentHost(
-                route = currentRoute,
-                layout = adaptiveLayout,
-                forceFullBleed = fullscreenOverlayActive,
-                modifier = Modifier
-                    .padding(paddingValues)
-                    .fillMaxSize(),
+    // One stable slot for the NavHost so switching between drawer and sidebar layouts
+    // moves the screens instead of recreating them.
+    val shellContent = remember {
+        movableContentOf { innerContent: @Composable () -> Unit ->
+            innerContent()
+        }
+    }
+    val body: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .nestedScroll(bottomBarScrollConnection),
+        ) {
+            CompositionLocalProvider(
+                LocalOverlayChromeController provides overlayChromeController,
+                LocalDrawerController provides drawerController,
+                LocalBottomBarInset provides bottomBarInset,
             ) {
-                CompositionLocalProvider(
-                    LocalOverlayChromeController provides overlayChromeController,
-                    LocalDrawerController provides drawerController,
-                ) {
-                    content()
-                }
+                content()
             }
+            AnimatedVisibility(
+                visible = bottomBarVisible,
+                enter = slideInVertically(tween(BottomBarAnimationMs)) { it },
+                exit = slideOutVertically(tween(BottomBarAnimationMs)) { it },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .onSizeChanged { bottomBarHeightPx = it.height },
+            ) {
+                BottomNavBar(navController = navController)
+            }
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = if (bottomBarVisible) bottomBarInset else 0.dp)
+                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
+            )
         }
     }
 
@@ -346,13 +290,15 @@ fun MainScaffold(
                     .weight(1f)
                     .fillMaxHeight(),
             ) {
-                scaffoldContent()
+                shellContent(body)
             }
         }
-        adaptiveLayout.isWide -> scaffoldContent()
+        adaptiveLayout.isWide -> shellContent(body)
         else -> ModalNavigationDrawer(
             drawerState = drawerState,
-            gesturesEnabled = compactDrawerEnabled,
+            // The drawer opens from the top bar's menu button (and the Moments edge handle);
+            // content drags only close it once open.
+            gesturesEnabled = drawerState.isOpen,
             drawerContent = {
                 AppDrawer(
                     navController = navController,
@@ -367,7 +313,7 @@ fun MainScaffold(
                 )
             },
         ) {
-            scaffoldContent()
+            shellContent(body)
         }
     }
 
@@ -386,6 +332,100 @@ fun MainScaffold(
         )
     }
 }
+
+/**
+ * Per-screen frame: the screen's own pinned top bar and its content area. It reads
+ * chrome from its own back stack entry, so a screen leaving during a transition keeps
+ * its title and buttons.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RouteFrame(
+    entry: NavBackStackEntry,
+    navController: NavController,
+    content: @Composable () -> Unit,
+) {
+    val channelDao: ChannelDao = koinInject()
+    val channelProfileDao: ChannelProfileDao = koinInject()
+    val route = entry.destination.route
+    val chromePolicy = routeChromePolicyFor(route)
+    val adaptiveLayout = rememberIglooAdaptiveLayout()
+    val overlayChromeController = LocalOverlayChromeController.current
+    val drawerController = LocalDrawerController.current
+    val compactDrawerEnabled = !adaptiveLayout.isWide && chromePolicy.drawerChrome == DrawerChrome.Enabled
+    val fullscreenOverlayActive = overlayChromeController.state == OverlayChromeState.FullscreenMedia
+    val showTopBar = chromePolicy.usesScaffoldTopBar && !overlayChromeController.state.hidesScaffoldTopBar
+    val showTopBarBackButton = shouldShowScaffoldBackButton(
+        route = route,
+        wideLayout = adaptiveLayout.isWide,
+        compactDrawerEnabled = compactDrawerEnabled,
+    )
+    val channelId = entry.arguments?.getString("channel_id")?.takeIf { it.isNotBlank() }
+    val channel by remember(channelId) {
+        channelId?.let(channelDao::getByIdFlow) ?: flowOf(null)
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val channelProfile by remember(channelId) {
+        channelId?.let(channelProfileDao::getByIdFlow) ?: flowOf(null)
+    }.collectAsStateWithLifecycle(initialValue = null)
+    val topBarTitle = when (val title = chromePolicy.topBarTitle) {
+        is TopBarTitle.Static -> title.value
+        is TopBarTitle.Resource -> stringResource(title.id)
+        TopBarTitle.Channel -> channelProfile?.displayName
+            ?.takeIf { it.isNotBlank() }
+            ?: channel?.name?.takeIf { it.isNotBlank() }
+            ?: channelProfile?.handle?.takeIf { it.isNotBlank() }
+            ?: stringResource(R.string.label_channel)
+        TopBarTitle.None -> null
+    }
+    // Moments keeps the bar fixed under its player; other screens scroll under the floating bar.
+    val pinnedBottomInset = if (chromePolicy.bottomChrome == BottomChrome.Pinned) LocalBottomBarInset.current else 0.dp
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        if (showTopBar) {
+            TopAppBar(
+                title = {
+                    if (!topBarTitle.isNullOrBlank()) {
+                        Text(text = topBarTitle, maxLines = 1)
+                    }
+                },
+                navigationIcon = {
+                    if (compactDrawerEnabled) {
+                        IconButton(onClick = drawerController::open) {
+                            Icon(Icons.Default.Menu, stringResource(R.string.action_open_drawer))
+                        }
+                    } else if (showTopBarBackButton) {
+                        IconButton(onClick = { navController.popBackStack() }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back))
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.iglooColors.surface,
+                    titleContentColor = MaterialTheme.iglooColors.onSurface,
+                    navigationIconContentColor = MaterialTheme.iglooColors.onSurface,
+                ),
+            )
+        }
+        AdaptiveContentHost(
+            route = route,
+            layout = adaptiveLayout,
+            forceFullBleed = fullscreenOverlayActive,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(bottom = pinnedBottomInset),
+        ) {
+            content()
+        }
+    }
+}
+
+private const val BottomBarAnimationMs = 200
+private const val BottomBarScrollThresholdPx = 4f
 
 @Composable
 private fun AdaptiveContentHost(

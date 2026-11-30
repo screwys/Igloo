@@ -11,7 +11,6 @@ data class IglooRouteSpec(
 )
 
 object RouteRegistry {
-    const val MomentsGraphRoute = "moments-graph"
 
     val Login = IglooRouteSpec(
         route = "login",
@@ -87,7 +86,7 @@ object RouteRegistry {
     val Thread = IglooRouteSpec(
         route = "tweet/{tweet_id}",
         chrome = RouteChromePolicy(
-            topChrome = TopChrome.ScrollAwayAppBar,
+            topChrome = TopChrome.AppBar,
             bottomChrome = BottomChrome.Hidden,
             drawerChrome = DrawerChrome.Disabled,
             wideDrawerChrome = DrawerChrome.Enabled,
@@ -177,7 +176,7 @@ private fun encodePathSegment(value: String): String =
 
 private fun feedStylePolicy(topBarTitle: TopBarTitle = TopBarTitle.None): RouteChromePolicy =
     RouteChromePolicy(
-        topChrome = TopChrome.ScrollAwayAppBar,
+        topChrome = TopChrome.AppBar,
         bottomChrome = BottomChrome.Visible,
         drawerChrome = DrawerChrome.Enabled,
         topBarTitle = topBarTitle,
@@ -186,7 +185,7 @@ private fun feedStylePolicy(topBarTitle: TopBarTitle = TopBarTitle.None): RouteC
 private fun momentsPolicy(): RouteChromePolicy =
     RouteChromePolicy(
         topChrome = TopChrome.ContentOwnsTopInset,
-        bottomChrome = BottomChrome.Visible,
+        bottomChrome = BottomChrome.Pinned,
         drawerChrome = DrawerChrome.Enabled,
     )
 

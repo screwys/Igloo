@@ -1,5 +1,7 @@
 package com.screwy.igloo.logs
 
+import com.screwy.igloo.ui.nav.LocalBottomBarInset
+
 import android.content.ClipData
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -72,7 +74,7 @@ fun LogsRoute(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 16.dp),
+        contentPadding = PaddingValues(bottom = 16.dp + LocalBottomBarInset.current),
     ) {
         item(key = "logs_header") {
             // Header is part of the scroll content so it naturally disappears

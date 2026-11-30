@@ -17,10 +17,10 @@ data class RouteChromePolicy(
     val wideDrawerChrome: DrawerChrome = drawerChrome,
 ) {
     val usesScaffoldTopBar: Boolean
-        get() = topChrome == TopChrome.ScrollAwayAppBar
+        get() = topChrome == TopChrome.AppBar
 
     val showsBottomNav: Boolean
-        get() = bottomChrome == BottomChrome.Visible
+        get() = bottomChrome != BottomChrome.Hidden
 
     val supportsWideSidebar: Boolean
         get() = wideDrawerChrome == DrawerChrome.Enabled
@@ -28,11 +28,9 @@ data class RouteChromePolicy(
 
 sealed class TopChrome {
     /**
-     * The scaffold owns a Material top app bar with enter-always scroll
-     * behavior. Feed-style content starts below the app bar and the bar
-     * disappears while scrolling.
+     * The screen frame draws a pinned Material top app bar above the content.
      */
-    object ScrollAwayAppBar : TopChrome()
+    object AppBar : TopChrome()
 
     /**
      * The screen renders its own safe-area-aware header as scroll content.
@@ -62,7 +60,10 @@ sealed class TopChrome {
 }
 
 enum class BottomChrome {
+    /** Floats over the content and slides away while scrolling down. */
     Visible,
+    /** Always shown; the content ends above it. */
+    Pinned,
     Hidden,
 }
 

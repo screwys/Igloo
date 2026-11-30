@@ -3,8 +3,18 @@ package com.screwy.igloo.ui.nav
 import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -18,7 +28,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navDeepLink
-import androidx.navigation.navigation
 import androidx.core.util.Consumer
 import com.screwy.igloo.auth.AuthRepo
 import com.screwy.igloo.auth.LoginRoute
@@ -51,7 +60,7 @@ import org.koin.compose.koinInject
 import org.koin.androidx.compose.koinViewModel
 
 /**
- * Root NavHost. Moments sits in a nested `moments-graph` so its player and grid share one VM.
+ * Root NavHost.
  *
  * Deep links: `igloo://channel/{id}`, `igloo://youtube/{id}`, `igloo://tt/{id}`,
  * `igloo://ig/{id}`, `igloo://tw/{id}`.
@@ -106,90 +115,90 @@ fun AppNavHost() {
         layout = adaptiveLayout,
     )
 
-    NavHost(
-        navController = navController,
-        startDestination = startDestination,
-        enterTransition = { EnterTransition.None },
-        exitTransition = { ExitTransition.None },
-        popEnterTransition = { EnterTransition.None },
-        popExitTransition = { ExitTransition.None },
-    ) {
-        directDestination(RouteRegistry.Login) { LoginRoute(navController) }
+    MainScaffold(navController = navController) {
+        NavHost(
+            navController = navController,
+            startDestination = startDestination,
+            enterTransition = { routeEnterTransition(forward = true) },
+            exitTransition = { routeExitTransition(forward = true) },
+            popEnterTransition = { routeEnterTransition(forward = false) },
+            popExitTransition = { routeExitTransition(forward = false) },
+        ) {
+            directDestination(RouteRegistry.Login) { LoginRoute(navController) }
 
-        scaffoldDestination(navController, RouteRegistry.Feed) { FeedRoute(navController) }
-        directDestination(RouteRegistry.Videos) {
-            val broadcastsVm: BroadcastsViewModel = koinViewModel(viewModelStoreOwner = navController.getBackStackEntry(navController.graph.id))
-            VideosRoute(navController, broadcastsVm)
-        }
+            scaffoldDestination(navController, RouteRegistry.Feed) { FeedRoute(navController) }
+            directDestination(RouteRegistry.Videos) {
+                val broadcastsVm: BroadcastsViewModel = koinViewModel(viewModelStoreOwner = navController.getBackStackEntry(navController.graph.id))
+                VideosRoute(navController, broadcastsVm, entry = it)
+            }
 
-        navigation(route = RouteRegistry.MomentsGraphRoute, startDestination = RouteRegistry.Moments.route) {
             scaffoldDestination(navController, RouteRegistry.Moments) { MomentsRoute(navController) }
-        }
 
-        scaffoldDestination(navController, RouteRegistry.Bookmarks) {
-            BookmarksRoute(navController = navController)
-        }
-        scaffoldDestination(navController, RouteRegistry.Liked) { LikedRoute(navController) }
-        scaffoldDestination(navController, RouteRegistry.Downloaded) { DownloadedRoute(navController) }
-
-        scaffoldDestination(navController, RouteRegistry.Channel) { entry ->
-            val channelId = entry.arguments!!.getString("channel_id")!!
-            val initialSnapshot = remember(entry) {
-                navController.consumeProfileOpenSnapshotFromPrevious()
+            scaffoldDestination(navController, RouteRegistry.Bookmarks) {
+                BookmarksRoute(navController = navController)
             }
-            ChannelRoute(
-                channelId = channelId,
-                navController = navController,
-                initialSnapshot = initialSnapshot,
-            )
-        }
+            scaffoldDestination(navController, RouteRegistry.Liked) { LikedRoute(navController) }
+            scaffoldDestination(navController, RouteRegistry.Downloaded) { DownloadedRoute(navController) }
 
-        scaffoldDestination(navController, RouteRegistry.Shorts) { entry ->
-            val explicitInitialSelection = remember(entry) {
-                navController.consumeShortsInitialSelectionExplicitFromPrevious()
+            scaffoldDestination(navController, RouteRegistry.Channel) { entry ->
+                val channelId = entry.arguments!!.getString("channel_id")!!
+                val initialSnapshot = remember(entry) {
+                    navController.consumeProfileOpenSnapshotFromPrevious()
+                }
+                ChannelRoute(
+                    channelId = channelId,
+                    navController = navController,
+                    initialSnapshot = initialSnapshot,
+                )
             }
-            ShortsRoute(
-                playlistType = entry.arguments!!.getString("playlist_type")!!,
-                playlistId = entry.arguments!!.getString("playlist_id")!!,
-                videoId = entry.arguments!!.getString("video_id")!!,
-                initialSelectionExplicit = explicitInitialSelection,
-                navController = navController,
-            )
-        }
 
-        scaffoldDestination(navController, RouteRegistry.TikTokLive) { entry ->
-            TikTokLiveRoute(entry.arguments!!.getString("channel_id")!!, navController)
-        }
+            scaffoldDestination(navController, RouteRegistry.Shorts) { entry ->
+                val explicitInitialSelection = remember(entry) {
+                    navController.consumeShortsInitialSelectionExplicitFromPrevious()
+                }
+                ShortsRoute(
+                    playlistType = entry.arguments!!.getString("playlist_type")!!,
+                    playlistId = entry.arguments!!.getString("playlist_id")!!,
+                    videoId = entry.arguments!!.getString("video_id")!!,
+                    initialSelectionExplicit = explicitInitialSelection,
+                    navController = navController,
+                )
+            }
 
-        directDestination(RouteRegistry.Media) { entry ->
-            MediaRoute(
-                ownerKind = entry.arguments!!.getString("owner_kind")!!,
-                ownerId = entry.arguments!!.getString("owner_id")!!,
-                index = entry.arguments!!.getString("index")!!.toIntOrNull() ?: 0,
-                navController = navController,
-            )
-        }
+            scaffoldDestination(navController, RouteRegistry.TikTokLive) { entry ->
+                TikTokLiveRoute(entry.arguments!!.getString("channel_id")!!, navController)
+            }
 
-        directDestination(RouteRegistry.Player) { entry ->
-            val videoId = entry.arguments!!.getString("video_id")!!
-            PlayerRoute(videoId = videoId, navController = navController)
-        }
+            directDestination(RouteRegistry.Media) { entry ->
+                MediaRoute(
+                    ownerKind = entry.arguments!!.getString("owner_kind")!!,
+                    ownerId = entry.arguments!!.getString("owner_id")!!,
+                    index = entry.arguments!!.getString("index")!!.toIntOrNull() ?: 0,
+                    navController = navController,
+                )
+            }
 
-        scaffoldDestination(navController, RouteRegistry.Thread) { entry ->
-            val tweetId = entry.arguments!!.getString("tweet_id")!!
-            ThreadRoute(tweetId = tweetId, navController = navController)
-        }
+            directDestination(RouteRegistry.Player) { entry ->
+                val videoId = entry.arguments!!.getString("video_id")!!
+                PlayerRoute(videoId = videoId, navController = navController)
+            }
 
-        scaffoldDestination(navController, RouteRegistry.Settings) { SettingsHubRoute(navController) }
-        scaffoldDestination(navController, RouteRegistry.ThemeSettings) { ThemeRoute() }
-        scaffoldDestination(navController, RouteRegistry.PlaybackSettings) { PlaybackRoute(navController) }
-        scaffoldDestination(navController, RouteRegistry.FeedSettings) { FeedSettingsRoute(navController) }
-        scaffoldDestination(navController, RouteRegistry.SponsorBlockSettings) { SponsorBlockRoute(navController) }
-        scaffoldDestination(navController, RouteRegistry.StorageSettings) { StorageRoute(navController) }
-        scaffoldDestination(navController, RouteRegistry.AccountSettings) { AccountRoute(navController) }
-        scaffoldDestination(navController, RouteRegistry.Logs) { LogsRoute(navController = navController) }
-        scaffoldDestination(navController, RouteRegistry.OutboxLogs) {
-            LogsRoute(navController = navController, initialFilter = LogFilter.Outbox)
+            scaffoldDestination(navController, RouteRegistry.Thread) { entry ->
+                val tweetId = entry.arguments!!.getString("tweet_id")!!
+                ThreadRoute(tweetId = tweetId, navController = navController)
+            }
+
+            scaffoldDestination(navController, RouteRegistry.Settings) { SettingsHubRoute(navController) }
+            scaffoldDestination(navController, RouteRegistry.ThemeSettings) { ThemeRoute() }
+            scaffoldDestination(navController, RouteRegistry.PlaybackSettings) { PlaybackRoute(navController) }
+            scaffoldDestination(navController, RouteRegistry.FeedSettings) { FeedSettingsRoute(navController) }
+            scaffoldDestination(navController, RouteRegistry.SponsorBlockSettings) { SponsorBlockRoute(navController) }
+            scaffoldDestination(navController, RouteRegistry.StorageSettings) { StorageRoute(navController) }
+            scaffoldDestination(navController, RouteRegistry.AccountSettings) { AccountRoute(navController) }
+            scaffoldDestination(navController, RouteRegistry.Logs) { LogsRoute(navController = navController) }
+            scaffoldDestination(navController, RouteRegistry.OutboxLogs) {
+                LogsRoute(navController = navController, initialFilter = LogFilter.Outbox)
+            }
         }
     }
 }
@@ -203,7 +212,7 @@ private fun NavGraphBuilder.scaffoldDestination(
         route = spec.route,
         deepLinks = spec.deepLinks.toNavDeepLinks(),
     ) { entry ->
-        MainScaffold(navController = navController) {
+        RouteFrame(entry = entry, navController = navController) {
             content(entry)
         }
     }
@@ -218,6 +227,54 @@ private fun NavGraphBuilder.directDestination(
         deepLinks = spec.deepLinks.toNavDeepLinks(),
     ) { entry ->
         content(entry)
+    }
+}
+
+private val TopLevelRoutes = setOf(
+    RouteRegistry.Feed.route,
+    RouteRegistry.Videos.route,
+    RouteRegistry.Moments.route,
+    RouteRegistry.Bookmarks.route,
+    RouteRegistry.Liked.route,
+    RouteRegistry.Downloaded.route,
+    RouteRegistry.Settings.route,
+)
+
+private val FullscreenRoutes = setOf(
+    RouteRegistry.Media.route,
+    RouteRegistry.Player.route,
+)
+
+private const val RouteFadeOutMs = 90
+private const val RouteFadeInMs = 210
+private const val RouteSlideMs = 300
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(): Boolean =
+    initialState.destination.route in TopLevelRoutes && targetState.destination.route in TopLevelRoutes
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.involvesFullscreen(): Boolean =
+    initialState.destination.route in FullscreenRoutes || targetState.destination.route in FullscreenRoutes
+
+// Fade-through between top-level screens; a short shared-axis slide for screens opened on top.
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.routeEnterTransition(forward: Boolean): EnterTransition {
+    val fade = fadeIn(tween(RouteFadeInMs, delayMillis = RouteFadeOutMs, easing = LinearOutSlowInEasing))
+    return when {
+        isTabSwitch() -> fade
+        involvesFullscreen() -> fade + scaleIn(tween(RouteSlideMs, easing = FastOutSlowInEasing), initialScale = 0.96f)
+        else -> fade + slideInHorizontally(tween(RouteSlideMs, easing = FastOutSlowInEasing)) { width ->
+            if (forward) width / 10 else -width / 10
+        }
+    }
+}
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.routeExitTransition(forward: Boolean): ExitTransition {
+    val fade = fadeOut(tween(RouteFadeOutMs, easing = FastOutLinearInEasing))
+    return when {
+        isTabSwitch() -> fade
+        involvesFullscreen() -> fade
+        else -> fade + slideOutHorizontally(tween(RouteSlideMs, easing = FastOutSlowInEasing)) { width ->
+            if (forward) -width / 10 else width / 10
+        }
     }
 }
 

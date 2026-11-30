@@ -63,7 +63,7 @@ fun ShortsRoute(
     val liveDirectory: TikTokLives = koinInject()
     val lives by liveDirectory.current.collectAsStateWithLifecycle()
     val prefs: PreferencesRepo = koinInject()
-    val useEmbedFriendlyShareLinks by prefs.shareEmbedFriendlyLinks()
+    val useEmbedFriendlyShareLinks by remember(prefs) { prefs.shareEmbedFriendlyLinks() }
         .collectAsStateWithLifecycle(initialValue = PreferencesRepo.Defaults.SHARE_EMBED_FRIENDLY_LINKS)
     var showStoryTray by remember { mutableStateOf(false) }
     var playbackSpeed by rememberSaveable { mutableStateOf(1f) }

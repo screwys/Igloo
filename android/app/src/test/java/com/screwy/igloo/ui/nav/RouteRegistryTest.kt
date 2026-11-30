@@ -51,7 +51,7 @@ class RouteRegistryTest {
     fun threadUsesCentralScaffoldWithoutCompactDrawerOrBottomNav() {
         val thread = RouteRegistry.Thread
 
-        assertEquals(TopChrome.ScrollAwayAppBar, thread.chrome.topChrome)
+        assertEquals(TopChrome.AppBar, thread.chrome.topChrome)
         assertEquals(BottomChrome.Hidden, thread.chrome.bottomChrome)
         assertEquals(DrawerChrome.Disabled, thread.chrome.drawerChrome)
         assertEquals(DrawerChrome.Enabled, thread.chrome.wideDrawerChrome)
