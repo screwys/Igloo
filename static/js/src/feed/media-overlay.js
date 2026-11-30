@@ -645,7 +645,12 @@ export function openMediaOverlay(root, triggerEl, spaceSurface) {
     disposeFeedImages(context)
     context.replaceChildren()
     if (!Array.isArray(cards)) return
-    const related = cards.filter(function (card) { return card.getAttribute('data-tweet-id') !== id })
+    // A repost's thread starts at the original post, which shares its canonical link.
+    const postLink = activeSource === 'quote' ? quoteLink : link
+    const related = cards.filter(function (card) {
+      return card.getAttribute('data-tweet-id') !== id &&
+        !(postLink && safeExternalHttpURL(card.getAttribute('data-feed-link')) === postLink)
+    })
     if (!related.length) return
     const heading = document.createElement('h2')
     heading.textContent = t('feed_replies', 'Replies')
