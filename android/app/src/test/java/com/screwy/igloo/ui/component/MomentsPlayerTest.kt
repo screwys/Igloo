@@ -556,7 +556,7 @@ class MomentsPlayerTest {
             )
 
         assertEquals(
-            listOf(MediaUri.Local(first), MediaUri.Local(second), MediaUri.Local(third)),
+            listOf(MediaUri.Local(first, "tiktok_tiktok_video_demo_post_media:1"), MediaUri.Local(second, "tiktok_tiktok_video_demo_post_media_1:1"), MediaUri.Local(third, "tiktok_tiktok_video_demo_post_media_2:1")),
             uris,
         )
     }
@@ -599,7 +599,7 @@ class MomentsPlayerTest {
             )
 
         assertEquals(
-            listOf(MediaUri.Local(first), MediaUri.Local(second), MediaUri.Local(third)),
+            listOf(MediaUri.Local(first, "tweet_demo_post_media:1"), MediaUri.Local(second, "tweet_demo_post_media_1:1"), MediaUri.Local(third, "tweet_demo_post_media_2:1")),
             slides.map { it.uri },
         )
         assertEquals(
@@ -645,13 +645,16 @@ class MomentsPlayerTest {
         assertEquals(
             listOf(
                 MediaUri.Remote(
-                    "https://igloo.example/api/android/sync/assets/tweet_demo_post_media/file?revision=1"
+                    "https://igloo.example/api/android/sync/assets/tweet_demo_post_media/file?revision=1",
+                    "tweet_demo_post_media:1",
                 ),
                 MediaUri.Remote(
-                    "https://igloo.example/api/android/sync/assets/tweet_demo_post_media_1/file?revision=1"
+                    "https://igloo.example/api/android/sync/assets/tweet_demo_post_media_1/file?revision=1",
+                    "tweet_demo_post_media_1:1",
                 ),
                 MediaUri.Remote(
-                    "https://igloo.example/api/android/sync/assets/tweet_demo_post_media_2/file?revision=1"
+                    "https://igloo.example/api/android/sync/assets/tweet_demo_post_media_2/file?revision=1",
+                    "tweet_demo_post_media_2:1",
                 ),
             ),
             slides.map { it.uri },
@@ -694,7 +697,8 @@ class MomentsPlayerTest {
         assertEquals(MomentSlideKind.Image, slides.single().kind)
         assertEquals(
             MediaUri.Remote(
-                "https://igloo.example/api/android/sync/assets/demo_image_post_media/file?revision=1"
+                "https://igloo.example/api/android/sync/assets/demo_image_post_media/file?revision=1",
+                    "demo_image_post_media:1",
             ),
             slides.single().uri,
         )
@@ -735,7 +739,7 @@ class MomentsPlayerTest {
                     ),
             )
 
-        assertEquals(MediaUri.Local(audio), uri)
+        assertEquals(MediaUri.Local(audio, "demo_post_audio:1"), uri)
     }
 
     @Test

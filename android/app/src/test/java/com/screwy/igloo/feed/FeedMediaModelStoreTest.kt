@@ -43,7 +43,7 @@ class FeedMediaModelStoreTest {
     }
 
     @Test
-    fun observedOwnersReactToAssetReadinessAndRetainLocalModelsAcrossWindowChanges() = runBlocking {
+    fun observedOwnersReactToAssetReadinessAndRetainShownModelsAcrossWindowChanges() = runBlocking {
         val dao = db.androidSyncDao()
         dao.upsertAsset(
             AndroidSyncAssetEntity(
@@ -72,14 +72,14 @@ class FeedMediaModelStoreTest {
         store.setMediaModelRows(listOf(feedRow("sample_tweet"), feedRow("tweet-2")))
         withTimeout(2_000) { store.mediaModels.first { it.keys == setOf("sample_tweet", "tweet-2") } }
 
+        // A shown post keeps its server-backed model after leaving the window.
         store.setMediaModelRows(listOf(feedRow("tweet-2")))
         assertEquals(
-            setOf("tweet-2"),
-            withTimeout(2_000) { store.mediaModels.first { it.keys == setOf("tweet-2") } }.keys,
+            setOf("sample_tweet", "tweet-2"),
+            withTimeout(2_000) { store.mediaModels.first { it.keys == setOf("sample_tweet", "tweet-2") } }.keys,
         )
 
         store.setMediaModelRows(listOf(feedRow("sample_tweet"), feedRow("tweet-2")))
-        withTimeout(2_000) { store.mediaModels.first { it.keys == setOf("sample_tweet", "tweet-2") } }
 
         val localFile = File("/verified/sample.jpg")
         dao.markVerified("asset-1", 1, localFile.absolutePath, 2)

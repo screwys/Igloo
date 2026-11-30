@@ -47,6 +47,7 @@ import com.screwy.igloo.media.OwnerKind
 import com.screwy.igloo.media.assetOwnerKind
 import com.screwy.igloo.net.ServerBaseUrlProvider
 import com.screwy.igloo.net.Reachability
+import com.screwy.igloo.net.androidSyncAssetKey
 import com.screwy.igloo.net.androidSyncAssetPath
 import java.io.File
 import kotlinx.coroutines.delay
@@ -391,7 +392,7 @@ private fun MomentVideoSlide(
 
     val context = LocalContext.current
     val currentOnEnded by rememberUpdatedState(onEnded)
-    val player = rememberIglooPlayer() ?: return
+    val player = rememberIglooPlayer()
     val playerView = remember { createMomentPlayerView(context) }
 
     DisposableEffect(player) {
@@ -551,12 +552,12 @@ private fun momentSyncAssetToMediaUri(
     allowRemote: Boolean,
 ): MediaUri {
     if (!row.localPath.isNullOrBlank()) {
-        return MediaUri.Local(File(row.localPath))
+        return MediaUri.Local(File(row.localPath), androidSyncAssetKey(row.assetId, row.revision))
     }
 
     val root = baseUrl.trim().trimEnd('/')
     if (!allowRemote || root.isBlank() || row.state == "server_missing") return MediaUri.Missing
-    return MediaUri.Remote(root + androidSyncAssetPath(row.assetId, row.revision))
+    return MediaUri.Remote(root + androidSyncAssetPath(row.assetId, row.revision), androidSyncAssetKey(row.assetId, row.revision))
 }
 
 internal fun prepareMomentAudio(

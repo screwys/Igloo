@@ -1,8 +1,11 @@
 package com.screwy.igloo.media
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import com.screwy.igloo.data.PreferencesRepo
 import com.screwy.igloo.data.dao.AndroidSyncDao
 import com.screwy.igloo.data.entity.AndroidSyncAssetEntity
+import com.screwy.igloo.net.androidSyncAssetKey
 import com.screwy.igloo.net.androidSyncAssetPath
 import java.io.File
 import kotlinx.coroutines.flow.Flow
@@ -13,9 +16,10 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 sealed class MediaUri {
-    data class Local(val file: File) : MediaUri()
+    /** [assetKey] names a synced asset so its server and downloaded copies share one image cache entry. */
+    data class Local(val file: File, val assetKey: String? = null) : MediaUri()
 
-    data class Remote(val url: String) : MediaUri()
+    data class Remote(val url: String, val assetKey: String? = null) : MediaUri()
 
     object Missing : MediaUri()
 }
@@ -93,6 +97,7 @@ class MediaResolversImpl(
                 selectThumbnail(rows, shouldUseDearrow(mode, ownerKind), allowRemote)
             }
             .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
 
     override suspend fun avatarForChannel(channelId: String): MediaUri =
         avatarForOwner(channelId, "channel")
@@ -122,11 +127,13 @@ class MediaResolversImpl(
                 selectVideo(rows, allowRemote)
             }
             .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
 
     override fun replayChatFlow(videoId: String): Flow<MediaUri> =
         currentRowsFlow(OwnerKind.YouTubeVideo.assetOwnerKind(), videoId)
             .map { selectAsset(it, "live_chat", allowRemote = false) }
             .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
 
     private suspend fun currentRows(
         ownerKind: String,
@@ -147,6 +154,7 @@ class MediaResolversImpl(
                 selectAsset(rows, assetKind, allowRemote)
             }
             .distinctUntilChanged()
+            .flowOn(Dispatchers.Default)
 
     private fun selectThumbnail(
         rows: List<AndroidSyncAssetEntity>,
@@ -192,14 +200,17 @@ class MediaResolversImpl(
     private fun AndroidSyncAssetEntity?.toMediaUri(allowRemote: Boolean): MediaUri {
         val row = this ?: return MediaUri.Missing
         if (!row.localPath.isNullOrBlank()) {
-            return MediaUri.Local(File(row.localPath))
+            return MediaUri.Local(File(row.localPath), androidSyncAssetKey(row.assetId, row.revision))
         }
         if (!allowRemote || row.state == "server_missing") {
             return MediaUri.Missing
         }
         val root = baseUrlProvider().trim().trimEnd('/')
         if (root.isBlank()) return MediaUri.Missing
-        return MediaUri.Remote(root + androidSyncAssetPath(row.assetId, row.revision))
+        return MediaUri.Remote(
+            root + androidSyncAssetPath(row.assetId, row.revision),
+            androidSyncAssetKey(row.assetId, row.revision),
+        )
     }
 
     private fun shouldUseDearrow(mode: String, ownerKind: OwnerKind): Boolean =

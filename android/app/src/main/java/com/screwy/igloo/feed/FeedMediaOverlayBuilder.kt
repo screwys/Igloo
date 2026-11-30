@@ -5,6 +5,7 @@ import com.screwy.igloo.data.entity.AndroidSyncAssetEntity
 import com.screwy.igloo.data.entity.FeedItemEntity
 import com.screwy.igloo.data.entity.FeedRow
 import com.screwy.igloo.media.MediaUri
+import com.screwy.igloo.net.androidSyncAssetKey
 import com.screwy.igloo.net.androidSyncAssetPath
 import com.screwy.igloo.ui.component.MediaItem
 import com.screwy.igloo.ui.component.MediaSet
@@ -288,12 +289,12 @@ private fun JsonObject.int(key: String): Int? =
 private fun AndroidSyncAssetEntity?.toMediaUri(baseUrl: String, allowRemote: Boolean): MediaUri? {
     if (this == null) return null
     if (!localPath.isNullOrEmpty()) {
-        return MediaUri.Local(java.io.File(localPath))
+        return MediaUri.Local(java.io.File(localPath), androidSyncAssetKey(assetId, revision))
     }
     if (state == "server_missing" || !allowRemote) return null
     val root = baseUrl.trim().trimEnd('/')
     if (root.isBlank()) return null
-    return MediaUri.Remote(root + androidSyncAssetPath(assetId, revision))
+    return MediaUri.Remote(root + androidSyncAssetPath(assetId, revision), androidSyncAssetKey(assetId, revision))
 }
 
 private fun latestSyncRowsByIndex(

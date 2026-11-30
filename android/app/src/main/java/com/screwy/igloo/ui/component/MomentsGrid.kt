@@ -1,5 +1,9 @@
 package com.screwy.igloo.ui.component
 
+import androidx.compose.foundation.layout.PaddingValues
+
+import com.screwy.igloo.ui.nav.LocalBottomBarInset
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -124,27 +128,13 @@ fun MomentsGrid(
             initialScrollApplied = true
         }
     }
-    GridMediaPrefetchEffect(
-        gridState = gridState,
-        itemCount = items.size,
-        headerOffset = headerOffset,
-        resolvers = resolvers,
-    ) { index ->
-        val item = items.getOrNull(index) ?: return@GridMediaPrefetchEffect emptyList()
-        listOf(
-            MediaPrefetchTarget(
-                ownerId = item.videoId,
-                ownerKind = item.ownerKind,
-                channelIds = setOf(item.channelId),
-            ),
-        )
-    }
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = gridCells,
             state = gridState,
             modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = LocalBottomBarInset.current),
         ) {
             if (headerContent != null) {
                 item(
@@ -198,8 +188,9 @@ private fun MomentCell(
     val density = LocalDensity.current
     val swipeThresholdPx = with(density) { (-80).dp.toPx() }
 
-	val thumbnailUri by resolvers.thumbnailForPostFlow(item.videoId, item.ownerKind)
-		.collectAsState(initial = MediaUri.Missing)
+	val thumbnailUri by remember(resolvers, item.videoId, item.ownerKind) {
+		resolvers.thumbnailForPostFlow(item.videoId, item.ownerKind)
+	}.collectAsState(initial = MediaUri.Missing)
 	val displayThumbnailUri = thumbnailUri
 
     val backgroundColor = if (displayThumbnailUri is MediaUri.Missing) {

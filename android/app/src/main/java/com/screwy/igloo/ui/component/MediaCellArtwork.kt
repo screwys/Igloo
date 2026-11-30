@@ -59,18 +59,20 @@ internal fun BoxScope.MediaCellArtwork(
     }
 }
 
+// A synced asset keeps one key, so finishing its download doesn't reload what is already shown.
 internal fun mediaImageMemoryCacheKey(uri: MediaUri): String? =
     when (uri) {
-        is MediaUri.Local -> "igloo-media-thumb:local:${uri.file.absolutePath}"
-        is MediaUri.Remote -> uri.url.takeIf { it.isNotBlank() }?.let { "igloo-media-thumb:remote:$it" }
+        is MediaUri.Local -> uri.assetKey?.let { "igloo-media-thumb:asset:$it" }
+            ?: "igloo-media-thumb:local:${uri.file.absolutePath}"
+        is MediaUri.Remote -> uri.assetKey?.let { "igloo-media-thumb:asset:$it" }
+            ?: uri.url.takeIf { it.isNotBlank() }?.let { "igloo-media-thumb:remote:$it" }
         is MediaUri.Missing -> null
     }
 
+// Igloo URLs get their Bearer header (and token refresh) from the shared HttpClient's AuthInterceptor.
 internal fun buildMediaImageRequest(
     context: android.content.Context,
     uri: MediaUri,
-    bearerToken: String?,
-    iglooHost: String,
     widthPx: Int,
     heightPx: Int,
 ): ImageRequest? {
@@ -90,18 +92,6 @@ internal fun buildMediaImageRequest(
                 size(widthPx, heightPx)
             }
         }
-    if (uri is MediaUri.Remote && shouldAuthorizeIglooImage(uri.url, iglooHost) && !bearerToken.isNullOrBlank()) {
-        val authCacheKey = "igloo-auth:${uri.url}"
-        builder.httpHeaders(
-            NetworkHeaders.Builder()
-                .set("Authorization", bearerToken)
-                .build(),
-        )
-        builder.diskCacheKey(authCacheKey)
-        if (mediaImageMemoryCacheKey(uri) == null) {
-            builder.memoryCacheKey(authCacheKey)
-        }
-    }
     return builder.build()
 }
 

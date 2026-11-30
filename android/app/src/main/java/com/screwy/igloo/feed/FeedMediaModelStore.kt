@@ -27,14 +27,15 @@ internal class FeedMediaModelStore(
     private val scope: CoroutineScope,
 ) {
     private val observedSpecs = MutableStateFlow<List<FeedMediaOwnerSpec>>(emptyList())
-    // Keep locally ready media available during a reverse scroll without widening the Room query.
-    private val recentLocalModels =
-        LinkedHashMap<String, FeedMediaGridModel>(FeedMediaLocalModelCacheCapacity, 0.75f, true)
+    // Keep recently shown media available during a reverse scroll without widening the Room query;
+    // a post that re-enters the window gets its fresh model (local once downloaded).
+    private val recentModels =
+        LinkedHashMap<String, FeedMediaGridModel>(FeedMediaRecentModelCapacity, 0.75f, true)
 
     val mediaModels: StateFlow<Map<String, FeedMediaGridModel>> = observedSpecs
         .flatMapLatest { specs ->
             if (specs.isEmpty()) {
-                recentLocalModels.clear()
+                recentModels.clear()
                 flowOf(emptyMap())
             } else {
                 combine(
@@ -55,8 +56,8 @@ internal class FeedMediaModelStore(
                                     allowRemote = reachabilityState is Reachability.State.Online,
                                 )
                             }
-                        retainRecentLocalModels(activeModels)
-                        recentLocalModels + activeModels
+                        retainRecentModels(activeModels)
+                        recentModels + activeModels
                 }
             }
         }
@@ -69,36 +70,26 @@ internal class FeedMediaModelStore(
             .distinctBy { it.ownerId }
     }
 
-    private fun retainRecentLocalModels(activeModels: Map<String, FeedMediaGridModel>) {
+    private fun retainRecentModels(activeModels: Map<String, FeedMediaGridModel>) {
         activeModels.forEach { (ownerId, model) ->
-            if (model.hasOnlyLocalPreviewItems()) {
-                recentLocalModels[ownerId] = model
+            if (model.hasPreviewItems()) {
+                recentModels[ownerId] = model
             } else {
-                recentLocalModels.remove(ownerId)
+                recentModels.remove(ownerId)
             }
         }
-        while (recentLocalModels.size > FeedMediaLocalModelCacheCapacity) {
-            val iterator = recentLocalModels.entries.iterator()
+        while (recentModels.size > FeedMediaRecentModelCapacity) {
+            val iterator = recentModels.entries.iterator()
             iterator.next()
             iterator.remove()
         }
     }
 }
 
-private const val FeedMediaLocalModelCacheCapacity = 72
+private const val FeedMediaRecentModelCapacity = 72
 
-private fun FeedMediaGridModel.hasOnlyLocalPreviewItems(): Boolean =
-    cells.isNotEmpty() &&
-        cells.all { cell ->
-            when (val item = cell.previewItem) {
-                is MediaItem.Image -> item.uri is MediaUri.Local
-                is MediaItem.Video ->
-                    item.streamUri is MediaUri.Local &&
-                        (item.thumbnailUri is MediaUri.Local || item.thumbnailUri is MediaUri.Missing)
-                is MediaItem.Gif -> item.streamUri is MediaUri.Local
-                null -> false
-            }
-        }
+private fun FeedMediaGridModel.hasPreviewItems(): Boolean =
+    cells.isNotEmpty() && cells.all { it.previewItem != null }
 
 internal data class FeedMediaOwnerSpec(
     val ownerId: String,

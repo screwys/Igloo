@@ -55,10 +55,10 @@ fun Avatar(
 ) {
 	val resolvers: MediaResolvers = koinInject()
 	val imageLoader: ImageLoader = koinInject()
-	val displayUri by (
+	val displayUri by remember(resolvers, channelId, assetOwnerKind) {
 		if (channelId.isEmpty()) flowOf(MediaUri.Missing)
 		else resolvers.avatarForOwnerFlow(channelId, assetOwnerKind)
-	).collectAsState(initial = MediaUri.Missing)
+	}.collectAsState(initial = MediaUri.Missing)
 
     val colors = MaterialTheme.iglooColors
     val showBadge = showPendingBadge && isIglooRemoteOffline(displayUri)
@@ -116,50 +116,26 @@ internal fun rememberRemoteImageModel(
     placeholderMemoryCacheKey: String? = null,
 ): Any {
     val context = LocalContext.current
-    val authTokens: AuthTokenProvider = koinInject()
-    val iglooHostProvider: IglooHostProvider = koinInject()
-    val token = authTokens.bearerTokenSync()
-    val iglooHost = iglooHostProvider.hostSync()
-    return remember(url, token, iglooHost, memoryCacheKey, placeholderMemoryCacheKey) {
+    return remember(url, memoryCacheKey, placeholderMemoryCacheKey) {
         buildRemoteImageModel(
             context = context,
             url = url,
-            bearerToken = token,
-            iglooHost = iglooHost,
             memoryCacheKey = memoryCacheKey,
             placeholderMemoryCacheKey = placeholderMemoryCacheKey,
         )
     }
 }
 
+// Igloo URLs get their Bearer header (and token refresh) from the shared HttpClient's AuthInterceptor.
 internal fun buildRemoteImageModel(
     context: Context,
     url: String,
-    bearerToken: String?,
-    iglooHost: String,
     memoryCacheKey: String? = null,
     placeholderMemoryCacheKey: String? = null,
 ): Any {
-    val authorizedToken = bearerToken?.takeIf { token ->
-        token.isNotBlank() && shouldAuthorizeIglooImage(url, iglooHost)
-    }
-    if (authorizedToken == null && memoryCacheKey.isNullOrBlank() && placeholderMemoryCacheKey.isNullOrBlank()) {
-        return url
-    }
+    if (memoryCacheKey.isNullOrBlank() && placeholderMemoryCacheKey.isNullOrBlank()) return url
     val builder = ImageRequest.Builder(context).data(url)
-    val authCacheKey = if (authorizedToken == null) null else "igloo-auth:$url"
-    if (authorizedToken != null) {
-        val headers = NetworkHeaders.Builder()
-            .set("Authorization", authorizedToken)
-            .build()
-        builder.httpHeaders(headers)
-        builder.diskCacheKey("igloo-auth:$url")
-    }
-    (memoryCacheKey ?: authCacheKey)?.takeIf { it.isNotBlank() }?.let(builder::memoryCacheKey)
+    memoryCacheKey?.takeIf { it.isNotBlank() }?.let(builder::memoryCacheKey)
     placeholderMemoryCacheKey?.takeIf { it.isNotBlank() }?.let(builder::placeholderMemoryCacheKey)
     return builder.build()
-}
-
-internal fun shouldAuthorizeIglooImage(url: String, iglooHost: String): Boolean {
-    return isIglooServerUrl(url, iglooHost)
 }

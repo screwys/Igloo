@@ -1,5 +1,7 @@
 package com.screwy.igloo.bookmarks
 
+import com.screwy.igloo.ui.nav.LocalBottomBarInset
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -151,7 +153,7 @@ fun BookmarksRoute(
                 columns = gridCells,
                 state = gridState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 8.dp + LocalBottomBarInset.current),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -586,8 +588,9 @@ private fun BookmarkTile(
     val ownerKind = bookmarkOwnerKind(item) ?: return
     val mediaOwnerId = bookmarkMediaOwnerId(item)
     val channelId = item.resolvedChannelId
-	val thumbUri by resolvers.thumbnailForPostFlow(mediaOwnerId, ownerKind)
-		.collectAsState(initial = MediaUri.Missing)
+	val thumbUri by remember(resolvers, mediaOwnerId, ownerKind) {
+		resolvers.thumbnailForPostFlow(mediaOwnerId, ownerKind)
+	}.collectAsState(initial = MediaUri.Missing)
 	val displayThumbUri = thumbUri
 
     Box(

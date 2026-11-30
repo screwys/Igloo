@@ -156,8 +156,9 @@ internal fun ComposeChannelHeader(
     val lives by liveDirectory.current.collectAsState(initial = emptyList())
     val isLive = lives.any { it.channel_id == header.channelId }
     val mediaResolvers: MediaResolvers = koinInject()
-	val resolvedBannerUri by mediaResolvers.bannerForChannelFlow(header.channelId)
-		.collectAsState(initial = MediaUri.Missing)
+	val resolvedBannerUri by remember(mediaResolvers, header.channelId) {
+		mediaResolvers.bannerForChannelFlow(header.channelId)
+	}.collectAsState(initial = MediaUri.Missing)
 	val bannerUri = resolvedBannerUri
     val hasBanner = bannerUri !is MediaUri.Missing
     val bannerHeight = if (hasBanner) ChannelProfileHeaderDefaults.ComposeBannerHeightDp.dp else 0.dp

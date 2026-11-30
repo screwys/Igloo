@@ -253,11 +253,14 @@ private fun PlayerContent(
             )
 
     val bookmarkRow by
-        bookmarkDao.getByIdFlow(videoId).collectAsStateWithLifecycle(initialValue = null)
+        remember(bookmarkDao, videoId) { bookmarkDao.getByIdFlow(videoId) }
+            .collectAsStateWithLifecycle(initialValue = null)
     val followedChannels by
-        channelFollowDao.allFlow().collectAsStateWithLifecycle(initialValue = emptyList())
+        remember(channelFollowDao) { channelFollowDao.allFlow() }
+            .collectAsStateWithLifecycle(initialValue = emptyList())
     val starredChannels by
-        channelStarDao.allFlow().collectAsStateWithLifecycle(initialValue = emptyList())
+        remember(channelStarDao) { channelStarDao.allFlow() }
+            .collectAsStateWithLifecycle(initialValue = emptyList())
     val previousVideoId by
         produceState<String?>(initialValue = null, key1 = videoId) {
             value = videoDao.getPreviousVideoId(videoId)

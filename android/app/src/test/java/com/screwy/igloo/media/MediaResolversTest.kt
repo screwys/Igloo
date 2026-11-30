@@ -48,9 +48,9 @@ class MediaResolversTest {
         insert("tweet", "post_thumbnail", "tweet", "shared", localFile = tweet)
         insert("video", "post_thumbnail", "youtube_video", "shared", localFile = video)
 
-        assertEquals(MediaUri.Local(tweet), resolvers().thumbnailForPost("shared", OwnerKind.Tweet))
+        assertEquals(MediaUri.Local(tweet, "tweet:1"), resolvers().thumbnailForPost("shared", OwnerKind.Tweet))
         assertEquals(
-            MediaUri.Local(video),
+            MediaUri.Local(video, "video:2"),
             resolvers().thumbnailForPost("shared", OwnerKind.YouTubeVideo),
         )
     }
@@ -60,7 +60,7 @@ class MediaResolversTest {
         insert("stream", "video_stream", "youtube_video", "video", contentType = "video/mp4")
 
         assertEquals(
-            MediaUri.Remote("https://igloo.example/api/android/sync/assets/stream/file?revision=1"),
+            MediaUri.Remote("https://igloo.example/api/android/sync/assets/stream/file?revision=1", "stream:1"),
             resolvers().videoStream("video", OwnerKind.YouTubeVideo),
         )
         assertEquals(
@@ -80,7 +80,7 @@ class MediaResolversTest {
         insert("audio", "post_audio", "youtube_video", "video", contentType = "audio/mp4")
 
         assertEquals(
-            MediaUri.Remote("https://igloo.example/api/android/sync/assets/audio/file?revision=1"),
+            MediaUri.Remote("https://igloo.example/api/android/sync/assets/audio/file?revision=1", "audio:1"),
             resolvers().videoStream("video", OwnerKind.YouTubeVideo),
         )
     }
@@ -103,11 +103,11 @@ class MediaResolversTest {
         prefs.putString(PreferencesRepo.Keys.DEARROW_MODE, "default")
 
         assertEquals(
-            MediaUri.Local(dearrow),
+            MediaUri.Local(dearrow, "dearrow:1"),
             resolvers(prefs).thumbnailForPost("video", OwnerKind.YouTubeVideo),
         )
         assertEquals(
-            MediaUri.Local(original),
+            MediaUri.Local(original, "original:2"),
             resolvers(prefs).thumbnailForPost("video", OwnerKind.TikTokVideo),
         )
     }

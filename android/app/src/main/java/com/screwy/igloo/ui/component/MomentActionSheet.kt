@@ -172,8 +172,7 @@ internal fun MomentActionSheet(
     val unfollowChannelId = momentUnfollowTarget(item)
     val reposterSetting =
         if (actions.canToggleReposts) {
-            db.channelSettingDao()
-                .getByIdFlow(reposterChannelId)
+            remember(db, reposterChannelId) { db.channelSettingDao().getByIdFlow(reposterChannelId) }
                 .collectAsState(initial = null)
                 .value
         } else {
@@ -181,8 +180,7 @@ internal fun MomentActionSheet(
         }
     val mutedAuthor =
         if (actions.canToggleMute) {
-            db.mutedChannelDao()
-                .getByIdFlow(item.channelId)
+            remember(db, item.channelId) { db.mutedChannelDao().getByIdFlow(item.channelId) }
                 .collectAsState(initial = null)
                 .value
         } else {

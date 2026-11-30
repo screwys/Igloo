@@ -1,5 +1,9 @@
 package com.screwy.igloo.ui.component
 
+import androidx.compose.foundation.layout.PaddingValues
+
+import com.screwy.igloo.ui.nav.LocalBottomBarInset
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -78,7 +82,8 @@ fun VideoGrid(
 ) {
     val resolvers: MediaResolvers = koinInject()
     val prefs: PreferencesRepo = koinInject()
-    val dearrowMode by prefs.dearrowMode().collectAsState(initial = PreferencesRepo.Defaults.DEARROW_MODE)
+    val dearrowMode by remember(prefs) { prefs.dearrowMode() }
+        .collectAsState(initial = PreferencesRepo.Defaults.DEARROW_MODE)
     val adaptiveLayout = rememberIglooAdaptiveLayout()
     val gridCells = if (adaptiveLayout.isWide) {
         GridCells.Adaptive(WideVideoGridMinCellWidthDp.dp)
@@ -113,27 +118,13 @@ fun VideoGrid(
     LaunchedEffect(shouldLoadMore, items.size) {
         if (shouldLoadMore) latestLoadMore?.invoke()
     }
-    GridMediaPrefetchEffect(
-        gridState = gridState,
-        itemCount = items.size,
-        headerOffset = headerOffset,
-        resolvers = resolvers,
-    ) { index ->
-        val item = items.getOrNull(index) ?: return@GridMediaPrefetchEffect emptyList()
-        listOf(
-            MediaPrefetchTarget(
-                ownerId = item.video.videoId,
-                ownerKind = OwnerKind.YouTubeVideo,
-                channelIds = setOf(item.video.channelId),
-            ),
-        )
-    }
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = gridCells,
             state = gridState,
             modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = LocalBottomBarInset.current),
         ) {
             if (headerContent != null) {
                 item(
@@ -259,8 +250,9 @@ private fun VideoCell(
     val titleLineHeight = with(LocalDensity.current) { MaterialTheme.typography.bodyMedium.lineHeight.toDp() }
     val metadataHeight = titleLineHeight * 2 + 24.dp
     val video = item.video
-    val streamUri by resolvers.videoStreamFlow(video.videoId, OwnerKind.YouTubeVideo)
-        .collectAsState(initial = MediaUri.Missing)
+    val streamUri by remember(resolvers, video.videoId) {
+        resolvers.videoStreamFlow(video.videoId, OwnerKind.YouTubeVideo)
+    }.collectAsState(initial = MediaUri.Missing)
     val binaryAction = videoBinaryAction(streamUri)
     val onBinaryLongClick = onVideoLongClick?.let { callback -> { callback(binaryAction) } }
 
@@ -358,8 +350,9 @@ private fun VideoThumbnail(
     isVideoLocal: Boolean,
 ) {
     val colors = MaterialTheme.iglooColors
-    val uri by resolvers.thumbnailForPostFlow(videoId, OwnerKind.YouTubeVideo)
-        .collectAsState(initial = MediaUri.Missing)
+    val uri by remember(resolvers, videoId) {
+        resolvers.thumbnailForPostFlow(videoId, OwnerKind.YouTubeVideo)
+    }.collectAsState(initial = MediaUri.Missing)
 
     val backgroundColor = if (uri is MediaUri.Missing) colors.surfaceVariant else colors.surface
 
