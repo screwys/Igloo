@@ -111,7 +111,7 @@ internal fun BroadcastCardView(card: BroadcastCard, modifier: Modifier = Modifie
 @Composable
 internal fun BroadcastPlayer(playback: BroadcastPlayback, onClose: () -> Unit) {
     val activity = LocalContext.current.findPlayerActivity()
-    val player = rememberIglooPlayer() ?: return
+    val player = rememberIglooPlayer()
     var error by remember(playback) { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
     var fullscreen by remember { mutableStateOf(false) }

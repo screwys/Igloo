@@ -1,5 +1,8 @@
 package com.screwy.igloo.ui.component
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.EnterTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -215,12 +218,14 @@ internal fun MomentPage(
         remember(resolvers, item.mediaOwnerId, ownerKind) {
             resolvers.thumbnailForPostFlow(item.mediaOwnerId, ownerKind)
         }
-    val thumbnailUri by thumbnailFlow.collectAsState(initial = MediaUri.Missing)
+    // null until the first lookup returns, so a loading cover doesn't show the missing-media icon.
+    val resolvedThumbnailUri: MediaUri? by thumbnailFlow.collectAsState(initial = null)
+    val thumbnailUri = resolvedThumbnailUri ?: MediaUri.Missing
     val bookmarkFlow = remember(bookmarkDao, item.videoId) { bookmarkDao.getByIdFlow(item.videoId) }
     val bookmarkRow by bookmarkFlow.collectAsState(initial = null)
     val pendingBookmarkOverride = if (item.isLive) {
         val db: IglooDatabase = koinInject()
-        val actions by db.outboxDao().pendingFeedActionRowsFlow().collectAsState(initial = emptyList())
+        val actions by remember(db) { db.outboxDao().pendingFeedActionRowsFlow() }.collectAsState(initial = emptyList())
         remember(actions, item.videoId) { pendingFeedActionOverrides(actions).bookmarksByTweetId[item.videoId] }
     } else null
     val isBookmarked = pendingBookmarkOverride ?: (bookmarkRow != null)
@@ -284,7 +289,7 @@ internal fun MomentPage(
                     fitVideo = item.isLive && (liveFullscreen || LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE),
                     pageIndex = pageIndex,
                     item = item,
-                    thumbnailUri = thumbnailUri,
+                    thumbnailUri = resolvedThumbnailUri,
                     muted = muted,
                     isActive = isActive,
                     settledVideoId = settledVideoId,
@@ -484,7 +489,7 @@ private fun BoxScope.MomentVideoLayer(
     fitVideo: Boolean,
     pageIndex: Int,
     item: MomentItem,
-    thumbnailUri: MediaUri,
+    thumbnailUri: MediaUri?,
     muted: Boolean,
     isActive: Boolean,
     settledVideoId: String?,
@@ -541,7 +546,7 @@ private fun BoxScope.MomentVideoLayer(
     }
 
     val playerIsShared = sharedVideoPlayer != null
-    val player = sharedVideoPlayer ?: rememberIglooPlayer() ?: return
+    val player = sharedVideoPlayer ?: rememberIglooPlayer()
     var loadedKey by remember(item.videoId) { mutableStateOf<String?>(null) }
     var surfaceState by remember(item.videoId) { mutableStateOf(MomentVideoSurfaceState()) }
     var hasBeenActive by remember(item.videoId) { mutableStateOf(false) }
@@ -697,14 +702,21 @@ private fun BoxScope.MomentVideoLayer(
                 modifier = Modifier.fillMaxSize().zIndex(momentVideoSurfaceZIndex()),
             )
         }
-        if (showFallbackLayer) {
-            ThumbnailFallback(
-                thumbnailUri = thumbnailUri,
-                alphaOverride = if (remoteOffline) 0.55f else 1f,
-                brokenIconTint = MaterialTheme.iglooColors.onSurfaceFaint,
-                contentScale = momentVideoFallbackContentScale(),
-                modifier = Modifier.zIndex(momentVideoFallbackZIndex()),
-            )
+        // The cover fades out over the first video frame instead of leaving a black frame at the swap.
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showFallbackLayer,
+            enter = EnterTransition.None,
+            exit = fadeOut(tween(MomentCoverFadeOutMs)),
+            modifier = Modifier.fillMaxSize().zIndex(momentVideoFallbackZIndex()),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (thumbnailUri != null) ThumbnailFallback(
+                    thumbnailUri = thumbnailUri,
+                    alphaOverride = if (remoteOffline) 0.55f else 1f,
+                    brokenIconTint = MaterialTheme.iglooColors.onSurfaceFaint,
+                    contentScale = momentVideoFallbackContentScale(),
+                )
+            }
         }
         val momentActionLongPress = onLongPress
         if (!storyMode && isActive && playbackStreamUri !is MediaUri.Missing && !remoteOffline) {
@@ -913,3 +925,5 @@ internal fun momentRepostLabel(item: MomentItem): String? {
         else -> stringResource(R.string.feed_reposted_many_others, author, item.repostOtherCount)
     }
 }
+
+private const val MomentCoverFadeOutMs = 150

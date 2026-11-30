@@ -303,7 +303,7 @@ fun MomentsPlayer(
     val effectiveChromeVisible = chromeVisible && !isInPictureInPicture
     // IglooPlayerFactory resolves the bearer token for each media request. Rotating a
     // token must not throw away a slideshow's current audio position.
-    val slideshowAudioPlayer = rememberIglooPlayer() ?: return
+    val slideshowAudioPlayer = rememberIglooPlayer()
 
     var lifecycleStarted by remember {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))

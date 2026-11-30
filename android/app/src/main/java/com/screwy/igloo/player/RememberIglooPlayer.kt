@@ -18,15 +18,14 @@ import org.koin.compose.koinInject
 
 @Composable
 @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
-internal fun rememberIglooPlayer(): ExoPlayer? {
+internal fun rememberIglooPlayer(): ExoPlayer {
     val context = LocalContext.current
     val prefs: PreferencesRepo = koinInject()
     val authTokens: AuthTokenProvider = koinInject()
     val hostProvider: IglooHostProvider = koinInject()
     val httpCallFactory: okhttp3.Call.Factory = koinInject()
-    val buffering by remember(prefs) { prefs.playbackBuffering() }
-        .collectAsStateWithLifecycle(initialValue = null)
-    val durations = buffering?.durations ?: return null
+    val buffering by prefs.playbackBufferingState.collectAsStateWithLifecycle()
+    val durations = buffering.durations
     var player by remember(context, authTokens, hostProvider) {
         mutableStateOf(buildIglooPlayer(context, authTokens, hostProvider, httpCallFactory, durations))
     }

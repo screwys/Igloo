@@ -1,5 +1,8 @@
 package com.screwy.igloo.data
 
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import com.screwy.igloo.BuildConfig
 import com.screwy.igloo.data.dao.PreferenceDao
 import com.screwy.igloo.player.PlaybackBuffering
@@ -223,6 +226,11 @@ class PreferencesRepo(
         dao.flowByKey(Keys.PLAYBACK_BUFFERING)
             .map { decodePlaybackBuffering(it?.value) }
             .distinctUntilChanged()
+
+    /** Loaded once and kept current, so players are built with the user's setting on their first frame. */
+    val playbackBufferingState: StateFlow<PlaybackBuffering> by lazy {
+        playbackBuffering().stateIn(scope, SharingStarted.Eagerly, PlaybackBuffering())
+    }
 
     suspend fun getPlaybackBuffering(): PlaybackBuffering =
         decodePlaybackBuffering(dao.getValue(Keys.PLAYBACK_BUFFERING))
