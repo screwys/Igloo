@@ -244,7 +244,9 @@ func feedItemFromMeta(d map[string]any, fallbackSourceHandle string, media []mod
 		body = stripRetweetPrefix(body)
 	}
 	body = stripTrailingTcoURL(body)
-	if replyToStatus != "" || replyToHandle != "" {
+	// X names a reply_to handle for any post that starts with a mention; only a
+	// parent status makes the leading mentions a hidden reply prefix.
+	if replyToStatus != "" {
 		body = stripStructuredReplyMentionPrefix(body, mentionHandles)
 	}
 	articleTitle, articleBody := articleFromMeta(d)
@@ -312,7 +314,7 @@ func applyQuote(item *FeedItem, quote map[string]any, media []model.MediaRef) {
 	}
 	quoteMentions := mentionHandlesFromMeta(quote)
 	qbody := stripTrailingTcoURL(firstString(quote, "content", "text", "description", "full_text"))
-	if nonZeroID(firstString(quote, "reply_id")) != "" || NormalizeHandle(firstString(quote, "reply_to")) != "" {
+	if nonZeroID(firstString(quote, "reply_id")) != "" {
 		qbody = stripStructuredReplyMentionPrefix(qbody, quoteMentions)
 	}
 	media = dedupeMediaRefs(media)
