@@ -25,10 +25,11 @@ exit 1
 	if err := os.WriteFile(filepath.Join(bin, "yt-dlp"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	database := newTestWorkerDB(t)
+	// Opening the database moves common tool folders ahead of PATH, so add the fake tool afterwards.
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("IGLOO_YTDLP_CALLS", calls)
 
-	database := newTestWorkerDB(t)
 	if err := database.SetSetting("youtube_broadcasts_enabled", "false"); err != nil {
 		t.Fatal(err)
 	}
@@ -65,9 +66,10 @@ func TestSuccessfulEmptyInstagramCheckPreservesExistingWindow(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "gallery-dl"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	database := newTestWorkerDB(t)
+	// Opening the database moves common tool folders ahead of PATH, so add the fake tool afterwards.
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	database := newTestWorkerDB(t)
 	const sourceID = "instagram_sample_source"
 	if err := database.ExecRaw(`INSERT INTO channels (channel_id, source_id, name, url, platform, created_at)
 		VALUES ($1, 'sample_source', 'Sample Source',
@@ -135,9 +137,10 @@ esac
 			if err := os.WriteFile(filepath.Join(bin, "gallery-dl"), []byte(script), 0o755); err != nil {
 				t.Fatal(err)
 			}
+			database := newTestWorkerDB(t)
+			// Opening the database moves common tool folders ahead of PATH, so add the fake tool afterwards.
 			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 			t.Setenv("IGLOO_INSTAGRAM_CALLS", calls)
-			database := newTestWorkerDB(t)
 			if err := database.SetSetting("instagram_profile_details", fmt.Sprint(enabled)); err != nil {
 				t.Fatal(err)
 			}
@@ -187,9 +190,10 @@ printf '{"_type":"url","id":"sample_member","title":"Member item","availability"
 	if err := os.WriteFile(filepath.Join(bin, "yt-dlp"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	database := newTestWorkerDB(t)
+	// Opening the database moves common tool folders ahead of PATH, so add the fake tool afterwards.
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	database := newTestWorkerDB(t)
 	manager := &Manager{
 		db:         database,
 		downloader: &download.Downloader{YtDlp: &download.YtDlpWrapper{}},
