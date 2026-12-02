@@ -270,8 +270,8 @@ func TestVisibleTweetTextPreservesProcessedURLs(t *testing.T) {
 	if got != "see https://example.test/article" {
 		t.Fatalf("visible text = %q", got)
 	}
-	if got := visibleTweetText("@user_beta 😀 reply", "@user_beta 😀 reply", []int{11, 19}); got != "😀 reply" {
-		t.Fatalf("UTF-16 visible text = %q", got)
+	if got := visibleTweetText("@user_beta 😀 reply", "@user_beta 😀 reply", []int{11, 18}); got != "😀 reply" {
+		t.Fatalf("code point visible text = %q", got)
 	}
 }
 

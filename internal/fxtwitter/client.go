@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"strings"
 	"time"
-	"unicode/utf16"
 
 	"github.com/screwys/igloo/internal/model"
 )
@@ -374,29 +373,30 @@ func visibleTweetText(text, rawText string, displayRange []int) string {
 	if rawText == "" || len(displayRange) != 2 {
 		return text
 	}
-	visible, ok := sliceUTF16(rawText, displayRange[0], displayRange[1])
+	visible, ok := sliceCodePoints(rawText, displayRange[0], displayRange[1])
 	if !ok {
 		return text
 	}
 	if text == rawText {
 		return visible
 	}
-	hiddenPrefix, ok := sliceUTF16(rawText, 0, displayRange[0])
+	hiddenPrefix, ok := sliceCodePoints(rawText, 0, displayRange[0])
 	if ok && hiddenPrefix != "" && strings.HasPrefix(text, hiddenPrefix) {
 		return strings.TrimPrefix(text, hiddenPrefix)
 	}
 	return text
 }
 
-func sliceUTF16(value string, start, end int) (string, bool) {
+// X counts display_text_range in Unicode code points.
+func sliceCodePoints(value string, start, end int) (string, bool) {
 	if value == "" || start < 0 || end < start {
 		return "", false
 	}
-	encoded := utf16.Encode([]rune(value))
-	if end > len(encoded) {
+	runes := []rune(value)
+	if end > len(runes) {
 		return "", false
 	}
-	return string(utf16.Decode(encoded[start:end])), true
+	return string(runes[start:end]), true
 }
 
 // UpgradeBannerURL appends the 1500x500 size suffix that twimg banner URLs
