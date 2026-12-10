@@ -607,7 +607,11 @@ func (s *Server) archiveBookmarkCombined(ctx context.Context, tweetID, archivePa
 	}
 
 	// Build filename prefix
-	account := buildArchiveAccount(accountHandlesJSON, "", tweetID)
+	channelName := ""
+	if video, err := s.db.GetVideo(tweetID); err == nil && video != nil {
+		channelName = video.ChannelName
+	}
+	account := buildArchiveAccount(accountHandlesJSON, channelName)
 	label := customTitle
 	if label == "" {
 		label = tweetID
@@ -732,7 +736,7 @@ func (s *Server) collectBookmarkSlides(videoID string) []string {
 	return slides
 }
 
-func buildArchiveAccount(accountHandlesJSON, channelName, videoID string) string {
+func buildArchiveAccount(accountHandlesJSON, channelName string) string {
 	if accountHandlesJSON != "" {
 		handles := parseBookmarkHandleList(accountHandlesJSON)
 		if len(handles) > 0 {
