@@ -134,7 +134,7 @@ func TestHandlePageChannelSeparatesAuthoredMomentsAndRepostsWithoutFullPageSwap(
 		t.Fatalf("moments partial status = %d", rec.Code)
 	}
 	html = rec.Body.String()
-	if !strings.Contains(html, `id="channel-video-section"`) ||
+	if !strings.Contains(html, `hx-swap-oob="true"`) || strings.Contains(html, `id="video-grid"`) ||
 		!strings.Contains(html, "Authored moment") || strings.Contains(html, "Reposted moment") {
 		t.Fatalf("moments partial rendered the wrong section:\n%s", html)
 	}

@@ -52,33 +52,45 @@ templ ChannelPage(p PageProps, channel model.Channel, profile *model.ChannelProf
 }
 
 templ ChannelVideoSection(p PageProps, videos []model.Video, channel model.Channel, pager model.Pager, search string, usesShorts bool, section string) {
-	<div id="channel-video-section">
+	if usesShorts {
+		@ChannelVideoTabs(p, channel.ChannelID, section, false)
+	}
+	<div
+		id="video-grid"
 		if usesShorts {
-			@ChannelVideoTabs(p, channel.ChannelID, section)
+			class="video-grid shorts-grid"
+			style="grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap:1.25rem;"
+		} else {
+			class="video-grid"
 		}
-		<div
-			id="video-grid"
-			if usesShorts {
-				class="video-grid shorts-grid"
-				style="grid-template-columns: repeat(auto-fill, minmax(236px, 1fr)); gap:1.25rem;"
-			} else {
-				class="video-grid"
-			}
-		>
-			@VideoGrid(p, videos, channel, pager, search, usesShorts, section, false)
-		</div>
+	>
+		@VideoGrid(p, videos, channel, pager, search, usesShorts, section, false)
 	</div>
 }
 
-templ ChannelVideoTabs(p PageProps, channelID string, active string) {
-	<div class="channel-profile-tabs">
+// ChannelVideoSectionSwap answers a profile tab switch. It fills the existing
+// #video-grid in place, so the Moments player keeps its handlers on that grid,
+// and updates the tabs out of band.
+templ ChannelVideoSectionSwap(p PageProps, videos []model.Video, channel model.Channel, pager model.Pager, search string, section string) {
+	@VideoGrid(p, videos, channel, pager, search, true, section, false)
+	@ChannelVideoTabs(p, channel.ChannelID, section, true)
+}
+
+templ ChannelVideoTabs(p PageProps, channelID string, active string, oob bool) {
+	<div
+		id="channel-profile-tabs"
+		class="channel-profile-tabs"
+		if oob {
+			hx-swap-oob="true"
+		}
+	>
 		<div class="shorts-tabs" role="tablist" aria-label={ L(p, "profile_content_tabs_aria", "Profile content") }>
 			<a
 				class={ shortsTabClass(active, "moments") }
 				href={ channelSectionURL(channelID, "moments") }
 				hx-get={ channelSectionURL(channelID, "moments") }
-				hx-target="#channel-video-section"
-				hx-swap="outerHTML"
+				hx-target="#video-grid"
+				hx-swap="innerHTML"
 				hx-push-url="true"
 				role="tab"
 				aria-selected={ boolDataAttr(active == "moments") }
@@ -87,8 +99,8 @@ templ ChannelVideoTabs(p PageProps, channelID string, active string) {
 				class={ shortsTabClass(active, "reposts") }
 				href={ channelSectionURL(channelID, "reposts") }
 				hx-get={ channelSectionURL(channelID, "reposts") }
-				hx-target="#channel-video-section"
-				hx-swap="outerHTML"
+				hx-target="#video-grid"
+				hx-swap="innerHTML"
 				hx-push-url="true"
 				role="tab"
 				aria-selected={ boolDataAttr(active == "reposts") }

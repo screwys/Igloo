@@ -825,7 +825,7 @@ func (s *Server) handlePageChannel(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("HX-Request") != "" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if usesShorts && page == 1 {
-			_ = components.ChannelVideoSection(p, videos, *channel, pager, q, usesShorts, section).Render(r.Context(), w)
+			_ = components.ChannelVideoSectionSwap(p, videos, *channel, pager, q, section).Render(r.Context(), w)
 		} else {
 			_ = components.VideoGrid(p, videos, *channel, pager, q, usesShorts, section, true).Render(r.Context(), w)
 		}

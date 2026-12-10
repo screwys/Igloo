@@ -502,10 +502,10 @@ func TestChannelPageShortsMode(t *testing.T) {
 		t.Error("expected shorts layout div")
 	}
 	for _, want := range []string{
-		`id="channel-video-section"`,
+		`id="channel-profile-tabs"`,
 		`href="/channels/tt_testchan"`,
 		`href="/channels/tt_testchan?section=reposts"`,
-		`hx-target="#channel-video-section"`,
+		`hx-target="#video-grid"`,
 		`aria-selected="1">Moments`,
 		`aria-selected="0">Reposts`,
 	} {
