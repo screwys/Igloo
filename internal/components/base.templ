@@ -17,6 +17,7 @@ templ Base(p PageProps) {
 	<head>
 		<meta charset="UTF-8"/>
 		<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+		<meta name="htmx-config" content='{"historyCacheSize":0,"refreshOnHistoryMiss":true}'/>
 		<meta name="csrf-token" content={ p.CSRFToken }/>
 		<meta name="user-role" content={ p.UserRole }/>
 		<meta name="user-platforms" content={ strings.Join(p.UserPlatforms, ",") }/>
