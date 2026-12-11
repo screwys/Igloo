@@ -608,7 +608,7 @@ class AndroidSyncMirrorTest {
         }
         val retryResult =
             buildAssetDrainer(retryEngine) { nowMs }
-                .drain(youtubeCutoffMs = Long.MIN_VALUE)
+                .drain(youtubeCutoffMs = Long.MIN_VALUE, momentsCutoffMs = Long.MIN_VALUE)
         assertEquals(1, attempts)
         assertEquals(nowMs + 30_000L, retryResult.nextAttemptAtMs)
 
@@ -628,7 +628,7 @@ class AndroidSyncMirrorTest {
 
         val failure =
             runCatching {
-                buildAssetDrainer(changedEngine) { nowMs }.drain(youtubeCutoffMs = Long.MIN_VALUE)
+                buildAssetDrainer(changedEngine) { nowMs }.drain(youtubeCutoffMs = Long.MIN_VALUE, momentsCutoffMs = Long.MIN_VALUE)
             }.exceptionOrNull()
 
         assertTrue(failure is AndroidSyncAssetChangedException)
@@ -648,7 +648,7 @@ class AndroidSyncMirrorTest {
                 if (clockReads <= 2) nowMs else nowMs + 31_000L
             }
 
-        val result = drainer.drain(youtubeCutoffMs = Long.MIN_VALUE)
+        val result = drainer.drain(youtubeCutoffMs = Long.MIN_VALUE, momentsCutoffMs = Long.MIN_VALUE)
 
         assertEquals(nowMs + 30_000L, result.nextAttemptAtMs)
     }
@@ -657,7 +657,7 @@ class AndroidSyncMirrorTest {
     fun assetDrainPublishesOnlyAnExactLengthResponse() = runBlocking {
         db.androidSyncDao().upsertAsset(readyAsset("sample_complete_asset", sizeBytes = 3))
         buildAssetDrainer(MockEngine { respond("abc", HttpStatusCode.OK) }) { nowMs }
-            .drain(youtubeCutoffMs = Long.MIN_VALUE)
+            .drain(youtubeCutoffMs = Long.MIN_VALUE, momentsCutoffMs = Long.MIN_VALUE)
 
         val downloaded = requireNotNull(db.androidSyncDao().asset("sample_complete_asset"))
         val downloadedFile = File(requireNotNull(downloaded.localPath))
@@ -667,7 +667,7 @@ class AndroidSyncMirrorTest {
 
         db.androidSyncDao().upsertAsset(readyAsset("sample_truncated_asset", sizeBytes = 3))
         buildAssetDrainer(MockEngine { respond("ab", HttpStatusCode.OK) }) { nowMs }
-            .drain(youtubeCutoffMs = Long.MIN_VALUE)
+            .drain(youtubeCutoffMs = Long.MIN_VALUE, momentsCutoffMs = Long.MIN_VALUE)
 
         val truncated = requireNotNull(db.androidSyncDao().asset("sample_truncated_asset"))
         assertNull(truncated.localPath)
@@ -683,7 +683,7 @@ class AndroidSyncMirrorTest {
                     headersOf(HttpHeaders.ContentRange, "bytes 2-2/3"),
                 )
             }
-        ) { nowMs }.drain(youtubeCutoffMs = Long.MIN_VALUE)
+        ) { nowMs }.drain(youtubeCutoffMs = Long.MIN_VALUE, momentsCutoffMs = Long.MIN_VALUE)
 
         val resumed = requireNotNull(db.androidSyncDao().asset("sample_truncated_asset"))
         assertEquals("abc", File(requireNotNull(resumed.localPath)).readText())
@@ -723,7 +723,7 @@ class AndroidSyncMirrorTest {
             )
         }
 
-        buildAssetDrainer(engine) { nowMs }.drain(youtubeCutoffMs = Long.MIN_VALUE)
+        buildAssetDrainer(engine) { nowMs }.drain(youtubeCutoffMs = Long.MIN_VALUE, momentsCutoffMs = Long.MIN_VALUE)
 
         assertEquals(1, requests)
         assertEquals(

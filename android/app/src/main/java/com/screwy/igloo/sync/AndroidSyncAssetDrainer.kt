@@ -59,7 +59,7 @@ internal class AndroidSyncAssetDrainer(
 ) {
     private val syncRoot = File(mediaRoot, "sync").apply { mkdirs() }
 
-    suspend fun drain(youtubeCutoffMs: Long): AssetSyncResult {
+    suspend fun drain(youtubeCutoffMs: Long, momentsCutoffMs: Long): AssetSyncResult {
         var downloaded = 0
         var verifiedExisting = 0
         var deferred = 0
@@ -73,6 +73,7 @@ internal class AndroidSyncAssetDrainer(
                     dao.claimableAssets(
                         nowMs = claimableBeforeMs,
                         youtubeCutoffMs = youtubeCutoffMs,
+                        momentsCutoffMs = momentsCutoffMs,
                         limit = ASSET_CLAIM_BATCH_SIZE,
                     )
                 if (assets.isEmpty()) break
@@ -133,7 +134,7 @@ internal class AndroidSyncAssetDrainer(
             if (promoted) foregroundPromoter.finishedBatch(listOf(SYNC_DRAIN_TOKEN))
         }
         val nextAttemptAtMs =
-            dao.earliestAssetAttemptAfter(claimableBeforeMs, youtubeCutoffMs)
+            dao.earliestAssetAttemptAfter(claimableBeforeMs, youtubeCutoffMs, momentsCutoffMs)
         if (promoted) {
             logger.info(
                 event = "android_sync_asset_drain_done",

@@ -1185,7 +1185,7 @@ func TestAndroidSyncV3CompletesFrozenChangesSnapshotBeforeNewerRevisions(t *test
 	srv := newAndroidSyncTestServer(t)
 	bootstrap := requestAndroidSyncPage(t, srv, "/api/android/sync/bootstrap?"+androidSyncTestV3Query)
 	bootstrapCursor, err := decodeAndroidSyncCursor(bootstrap.NextCursor)
-	if err != nil || bootstrapCursor.Version != androidSyncModelVersion {
+	if err != nil || bootstrapCursor.Version != androidSyncFeedRankSnapshotModelVersion {
 		t.Fatalf("v3 bootstrap cursor = %+v / %v", bootstrapCursor, err)
 	}
 	if err := srv.db.ExecRaw(`

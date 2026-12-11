@@ -13,6 +13,7 @@ import com.screwy.igloo.data.entity.ChannelDisplay
 import com.screwy.igloo.data.entity.ChannelEntity
 import com.screwy.igloo.data.entity.ChannelProfileEntity
 import com.screwy.igloo.data.entity.FeedRow
+import com.screwy.igloo.data.entity.MomentItem
 import com.screwy.igloo.data.entity.StoryChannelItem
 import com.screwy.igloo.data.entity.ThreadedFeedRow
 import com.screwy.igloo.data.entity.VideoGridItem
@@ -41,6 +42,7 @@ import com.screwy.igloo.feed.feedMediaCount
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -152,12 +154,20 @@ class ChannelViewModel(
     val mediaModels: StateFlow<Map<String, FeedMediaGridModel>> = mediaModelStore.mediaModels
 
     /**
-     * TikTok/Instagram channel body — shorts grid metadata. Thumbnail resolution is
-     * owned by `MomentsGrid`, keeping this VM as a Room-backed model provider.
+     * TikTok/Instagram channel body — shorts grid metadata for the Moments and
+     * Reposts tabs. Thumbnail resolution is owned by `MomentsGrid`, keeping this
+     * VM as a Room-backed model provider.
      */
     val momentThumbs: StateFlow<List<MomentThumbnailItem>> = db.momentReadDao()
         .channelMomentsFlow(channelId)
-        .map { rows ->
+        .momentThumbsState()
+
+    val repostThumbs: StateFlow<List<MomentThumbnailItem>> = db.momentReadDao()
+        .channelRepostsFlow(channelId)
+        .momentThumbsState()
+
+    private fun Flow<List<MomentItem>>.momentThumbsState(): StateFlow<List<MomentThumbnailItem>> =
+        map { rows ->
             rows.map { row ->
                 val handle = row.channelSourceId?.takeIf { it.isNotBlank() }
                     ?: stripPlatformPrefix(row.video.channelId)

@@ -36,9 +36,9 @@ class AndroidSyncApiTest {
 
             assertEquals(
                 listOf(
-                    Triple("/api/android/sync/bootstrap", "1", "3"),
-                    Triple("/api/android/sync/changes", "1", "3"),
-                    Triple("/api/android/sync/state", null, "3"),
+                    Triple("/api/android/sync/bootstrap", "1", "4"),
+                    Triple("/api/android/sync/changes", "1", "4"),
+                    Triple("/api/android/sync/state", null, "4"),
                 ),
                 requests.map {
                     Triple(

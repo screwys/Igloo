@@ -58,8 +58,7 @@ func (s *Server) buildAndroidSyncBootstrapSelection(
 	nowMs int64,
 	version int,
 ) ([]model.AndroidSyncHead, db.AndroidSyncDesiredSets, error) {
-	fullYoutubeMetadata := androidSyncFullYoutubeMetadataForVersion(version)
-	sets, err := database.ListAndroidSyncDesiredSetsForMode(retention, nowMs, fullYoutubeMetadata)
+	sets, err := database.ListAndroidSyncDesiredSetsForMode(retention, nowMs, androidSyncSelectionModeForVersion(version))
 	if err != nil {
 		return nil, db.AndroidSyncDesiredSets{}, err
 	}
@@ -127,7 +126,7 @@ func (s *Server) buildAndroidSyncBootstrapSelection(
 	for _, rank := range ranks {
 		rankIDs = append(rankIDs, rank.TweetID)
 	}
-	if version >= androidSyncModelVersion {
+	if version >= androidSyncFeedRankSnapshotModelVersion {
 		sets.FeedRanks = stringSet(rankIDs)
 		appendOwner(androidSyncFeedRankSnapshotOwnerKind, androidSyncFeedRankSnapshotOwnerID)
 	} else {
@@ -159,8 +158,9 @@ func (s *Server) buildAndroidSyncV3Selection(
 	database *db.DB,
 	retention db.AndroidRetentionSettings,
 	nowMs int64,
+	version int,
 ) (db.AndroidSyncDesiredSets, error) {
-	sets, err := database.ListAndroidSyncDesiredSetsForMode(retention, nowMs, true)
+	sets, err := database.ListAndroidSyncDesiredSetsForMode(retention, nowMs, androidSyncSelectionModeForVersion(version))
 	if err != nil {
 		return db.AndroidSyncDesiredSets{}, err
 	}
@@ -186,7 +186,7 @@ func (s *Server) buildAndroidSyncChangeSelection(
 	heads []model.AndroidSyncHead,
 	version int,
 ) (db.AndroidSyncDesiredSets, error) {
-	fullYoutubeMetadata := androidSyncFullYoutubeMetadataForVersion(version)
+	mode := androidSyncSelectionModeForVersion(version)
 	byKind := make(map[string][]string)
 	for _, head := range heads {
 		byKind[head.OwnerKind] = append(byKind[head.OwnerKind], head.OwnerID)
@@ -206,16 +206,16 @@ func (s *Server) buildAndroidSyncChangeSelection(
 	videoIDs := append(sortedNonEmpty(byKind["video"]), byKind["moment_view"]...)
 	videoIDs = sortedNonEmpty(videoIDs)
 	selection, err := database.ListAndroidSyncDesiredContentAmongForMode(
-		retention, nowMs, feedIDs, videoIDs, fullYoutubeMetadata,
+		retention, nowMs, feedIDs, videoIDs, mode,
 	)
 	if err != nil {
 		return db.AndroidSyncDesiredSets{}, err
 	}
-	if version >= androidSyncModelVersion && len(byKind[androidSyncFeedRankSnapshotOwnerKind]) > 0 {
+	if version >= androidSyncFeedRankSnapshotModelVersion && len(byKind[androidSyncFeedRankSnapshotOwnerKind]) > 0 {
 		fullSelection, fullErr := database.ListAndroidSyncDesiredContentForMode(
 			retention,
 			nowMs,
-			fullYoutubeMetadata,
+			mode,
 		)
 		if fullErr != nil {
 			return db.AndroidSyncDesiredSets{}, fullErr
@@ -340,7 +340,7 @@ func (s *Server) materializeAndroidSyncHeadsForVersion(
 	if err := appendChanges(s.androidSyncRetweetSourceChanges(database, plan)); err != nil {
 		return nil, err
 	}
-	if version >= androidSyncModelVersion && len(byKind[androidSyncFeedRankSnapshotOwnerKind]) > 0 {
+	if version >= androidSyncFeedRankSnapshotModelVersion && len(byKind[androidSyncFeedRankSnapshotOwnerKind]) > 0 {
 		if err := appendChanges(s.androidSyncFeedRankSnapshotChange(database, desired)); err != nil {
 			return nil, err
 		}
@@ -354,7 +354,7 @@ func (s *Server) materializeAndroidSyncHeadsForVersion(
 		return nil, err
 	}
 	var assetSelection *db.AndroidSyncDesiredSets
-	if version >= androidSyncModelVersion {
+	if version >= androidSyncFeedRankSnapshotModelVersion {
 		assetSelection = &plan.Desired
 	}
 	if err := appendChanges(s.androidSyncAssetChanges(database, byKind["asset"], assetSelection)); err != nil {
@@ -434,7 +434,7 @@ func (s *Server) materializeAndroidSyncBootstrapHeads(
 	if err := appendChanges(s.androidSyncRetweetSourceChanges(database, retweetPlan)); err != nil {
 		return nil, err
 	}
-	if version >= androidSyncModelVersion && len(byKind[androidSyncFeedRankSnapshotOwnerKind]) > 0 {
+	if version >= androidSyncFeedRankSnapshotModelVersion && len(byKind[androidSyncFeedRankSnapshotOwnerKind]) > 0 {
 		if err := appendChanges(s.androidSyncFeedRankSnapshotChange(database, desired)); err != nil {
 			return nil, err
 		}
@@ -452,7 +452,7 @@ func (s *Server) materializeAndroidSyncBootstrapHeads(
 		return nil, err
 	}
 	var assetSelection *db.AndroidSyncDesiredSets
-	if version >= androidSyncModelVersion {
+	if version >= androidSyncFeedRankSnapshotModelVersion {
 		assetSelection = desired
 	}
 	if err := appendChanges(s.androidSyncAssetChanges(database, byKind["asset"], assetSelection)); err != nil {

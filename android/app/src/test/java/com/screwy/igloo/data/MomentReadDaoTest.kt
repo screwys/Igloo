@@ -27,8 +27,10 @@ class MomentReadDaoTest {
     private lateinit var db: IglooDatabase
 
     @Before
-    fun setUp() {
+    fun setUp() = runBlocking {
         db = RoomTestSupport.freshDb()
+        db.preferenceDao().put("moments_include_reposts_default", "true", 0L)
+        db.preferenceDao().put("instagram_include_tagged_default", "true", 0L)
     }
 
     @After
@@ -60,7 +62,7 @@ class MomentReadDaoTest {
                 )
             )
 
-        val rows = db.momentReadDao().momentsAllFlow().first()
+        val rows = db.momentReadDao().momentsAllFlow(Long.MIN_VALUE).first()
 
         assertEquals(
             listOf("tiktok_video", "instagram_video"),
@@ -105,11 +107,11 @@ class MomentReadDaoTest {
 
         assertEquals(
             listOf("appended_first", "published_newer"),
-            db.momentReadDao().momentsFollowingFlow().first().map { it.video.videoId },
+            db.momentReadDao().momentsFollowingFlow(Long.MIN_VALUE).first().map { it.video.videoId },
         )
         assertEquals(
             listOf("appended_first", "published_newer"),
-            db.momentReadDao().playerMomentsAllFlow().first().map { it.video.videoId },
+            db.momentReadDao().playerMomentsAllFlow(Long.MIN_VALUE).first().map { it.video.videoId },
         )
     }
 
@@ -126,11 +128,11 @@ class MomentReadDaoTest {
         db.mutedChannelDao().upsert(MutedChannelEntity("tiktok_author", 2L))
 
         assertVisibleVideoIds(emptyList())
-        assertTrue(db.momentReadDao().momentsFollowingFlow().first().isEmpty())
-        assertTrue(db.momentReadDao().playerMomentsFollowingFlow().first().isEmpty())
+        assertTrue(db.momentReadDao().momentsFollowingFlow(Long.MIN_VALUE).first().isEmpty())
+        assertTrue(db.momentReadDao().playerMomentsFollowingFlow(Long.MIN_VALUE).first().isEmpty())
         assertEquals(
             1L,
-            db.momentReadDao().momentSortAtFlow("tiktok_video", "following").first(),
+            db.momentReadDao().momentSortAtFlow("tiktok_video", "following", Long.MIN_VALUE).first(),
         )
     }
 
@@ -148,7 +150,7 @@ class MomentReadDaoTest {
         assertVisibleVideoIds(emptyList())
         assertEquals(
             1L,
-            db.momentReadDao().momentSortAtFlow("instagram_video", "all").first(),
+            db.momentReadDao().momentSortAtFlow("instagram_video", "all", Long.MIN_VALUE).first(),
         )
     }
 
@@ -164,14 +166,14 @@ class MomentReadDaoTest {
 
         assertEquals(
             1L,
-            db.momentReadDao().momentSortAtFlow("tiktok_video", "following").first(),
+            db.momentReadDao().momentSortAtFlow("tiktok_video", "following", Long.MIN_VALUE).first(),
         )
-        assertEquals(100L, db.momentReadDao().momentSortAtFlow("tiktok_video", "all").first())
+        assertEquals(100L, db.momentReadDao().momentSortAtFlow("tiktok_video", "all", Long.MIN_VALUE).first())
 
         db.mutedChannelDao().upsert(MutedChannelEntity("tiktok_author", 200L))
 
         assertVisibleVideoIds(emptyList())
-        assertEquals(1L, db.momentReadDao().momentSortAtFlow("tiktok_video", "all").first())
+        assertEquals(1L, db.momentReadDao().momentSortAtFlow("tiktok_video", "all", Long.MIN_VALUE).first())
     }
 
     @Test
@@ -198,8 +200,8 @@ class MomentReadDaoTest {
             )
         db.mutedChannelDao().upsert(MutedChannelEntity("instagram_muted_reposter", 400L))
 
-        val grid = db.momentReadDao().momentsAllFlow().first().single()
-        val player = db.momentReadDao().playerMomentsAllFlow().first().single()
+        val grid = db.momentReadDao().momentsAllFlow(Long.MIN_VALUE).first().single()
+        val player = db.momentReadDao().playerMomentsAllFlow(Long.MIN_VALUE).first().single()
 
         assertEquals("instagram_enabled_reposter", grid.reposterChannelId)
         assertEquals(1, grid.repostCount)
@@ -207,7 +209,7 @@ class MomentReadDaoTest {
         assertEquals(grid, player)
         assertEquals(
             200L,
-            db.momentReadDao().momentSortAtFlow("instagram_video", "all").first(),
+            db.momentReadDao().momentSortAtFlow("instagram_video", "all", Long.MIN_VALUE).first(),
         )
     }
 
@@ -222,8 +224,8 @@ class MomentReadDaoTest {
         )
         db.channelFollowDao().upsert(ChannelFollowEntity("tiktok_author", 1L))
 
-        val grid = db.momentReadDao().momentsAllFlow().first().single()
-        val player = db.momentReadDao().playerMomentsAllFlow().first().single()
+        val grid = db.momentReadDao().momentsAllFlow(Long.MIN_VALUE).first().single()
+        val player = db.momentReadDao().playerMomentsAllFlow(Long.MIN_VALUE).first().single()
 
         assertEquals("tiktok_reposter", grid.reposterChannelId)
         assertEquals(1, grid.repostIntroduced)
@@ -231,9 +233,9 @@ class MomentReadDaoTest {
         assertEquals(grid, player)
         assertEquals(
             1L,
-            db.momentReadDao().momentSortAtFlow("tiktok_video", "following").first(),
+            db.momentReadDao().momentSortAtFlow("tiktok_video", "following", Long.MIN_VALUE).first(),
         )
-        assertEquals(1L, db.momentReadDao().momentSortAtFlow("tiktok_video", "all").first())
+        assertEquals(1L, db.momentReadDao().momentSortAtFlow("tiktok_video", "all", Long.MIN_VALUE).first())
     }
 
     @Test
@@ -259,11 +261,11 @@ class MomentReadDaoTest {
                 )
             )
 
-        val grid = db.momentReadDao().momentsAllFlow().first().single()
+        val grid = db.momentReadDao().momentsAllFlow(Long.MIN_VALUE).first().single()
 
         assertEquals("tiktok_explicit_reposter", grid.reposterChannelId)
         assertEquals(100L, grid.effectiveMomentAtMs)
-        assertEquals(100L, db.momentReadDao().momentSortAtFlow("tiktok_video", "all").first())
+        assertEquals(100L, db.momentReadDao().momentSortAtFlow("tiktok_video", "all", Long.MIN_VALUE).first())
     }
 
     @Test
@@ -308,11 +310,11 @@ class MomentReadDaoTest {
     private suspend fun assertVisibleVideoIds(expected: List<String>) {
         assertEquals(
             expected,
-            db.momentReadDao().momentsAllFlow().first().map { it.video.videoId },
+            db.momentReadDao().momentsAllFlow(Long.MIN_VALUE).first().map { it.video.videoId },
         )
         assertEquals(
             expected,
-            db.momentReadDao().playerMomentsAllFlow().first().map { it.video.videoId },
+            db.momentReadDao().playerMomentsAllFlow(Long.MIN_VALUE).first().map { it.video.videoId },
         )
     }
 

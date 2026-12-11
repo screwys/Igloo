@@ -490,11 +490,11 @@ func TestListAndroidSyncDesiredContentForModeKeepsLegacyYoutubeWindow(t *testing
 	}
 
 	settings := AndroidRetentionSettings{FeedDays: 1, YoutubeDays: 1, MomentsDays: 1, StoryHours: 48}
-	full, err := d.ListAndroidSyncDesiredContentForMode(settings, nowMs, true)
+	full, err := d.ListAndroidSyncDesiredContentForMode(settings, nowMs, AndroidSyncSelectionMode{FullYoutubeMetadata: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	legacy, err := d.ListAndroidSyncDesiredContentForMode(settings, nowMs, false)
+	legacy, err := d.ListAndroidSyncDesiredContentForMode(settings, nowMs, AndroidSyncSelectionMode{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -523,7 +523,7 @@ func TestListAndroidSyncDesiredContentForModeKeepsLegacyYoutubeWindow(t *testing
 		"sample_saved_old",
 		"sample_unready_recent",
 	)
-	legacySets, err := d.ListAndroidSyncDesiredSetsForMode(settings, nowMs, false)
+	legacySets, err := d.ListAndroidSyncDesiredSetsForMode(settings, nowMs, AndroidSyncSelectionMode{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -537,14 +537,14 @@ func TestListAndroidSyncDesiredContentForModeKeepsLegacyYoutubeWindow(t *testing
 		"sample_temporary_unfollowed",
 		"sample_unready_recent",
 	}
-	fullIncremental, err := d.ListAndroidSyncDesiredContentAmongForMode(settings, nowMs, nil, candidates, true)
+	fullIncremental, err := d.ListAndroidSyncDesiredContentAmongForMode(settings, nowMs, nil, candidates, AndroidSyncSelectionMode{FullYoutubeMetadata: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	assertIDs("full incremental videos", fullIncremental.SortedVideos(), full.SortedVideos()...)
 	assertIDs("full incremental media videos", fullIncremental.SortedMediaVideos(), full.SortedMediaVideos()...)
 
-	legacyIncremental, err := d.ListAndroidSyncDesiredContentAmongForMode(settings, nowMs, nil, candidates, false)
+	legacyIncremental, err := d.ListAndroidSyncDesiredContentAmongForMode(settings, nowMs, nil, candidates, AndroidSyncSelectionMode{})
 	if err != nil {
 		t.Fatal(err)
 	}

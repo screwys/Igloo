@@ -107,6 +107,7 @@ class AndroidVideoBinaryRetentionTest {
             db.androidSyncDao().claimableAssets(
                 nowMs = nowMs,
                 youtubeCutoffMs = nowMs - RETENTION.youtubeDays * DAY_MS,
+                momentsCutoffMs = Long.MIN_VALUE,
                 limit = 20,
             )
 
@@ -121,7 +122,7 @@ class AndroidVideoBinaryRetentionTest {
             ),
             claimable.map(AndroidSyncAssetEntity::assetId).toSet(),
         )
-        val health = db.androidSyncDao().healthCounts()
+        val health = db.androidSyncDao().healthCounts(Long.MIN_VALUE)
         assertEquals(6, health.total)
         assertEquals(6, health.pending)
     }
@@ -161,16 +162,17 @@ class AndroidVideoBinaryRetentionTest {
                 .claimableAssets(
                     nowMs = nowMs,
                     youtubeCutoffMs = nowMs - RETENTION.youtubeDays * DAY_MS,
+                    momentsCutoffMs = Long.MIN_VALUE,
                     limit = 20,
                 )
                 .map(AndroidSyncAssetEntity::assetId),
         )
-        val health = db.androidSyncDao().healthCounts()
+        val health = db.androidSyncDao().healthCounts(Long.MIN_VALUE)
         assertEquals(1, health.total)
         assertEquals(1, health.pending)
 
         buildAssetDrainer(MockEngine { respond("stream", HttpStatusCode.OK) })
-            .drain(youtubeCutoffMs = nowMs - RETENTION.youtubeDays * DAY_MS)
+            .drain(youtubeCutoffMs = nowMs - RETENTION.youtubeDays * DAY_MS, momentsCutoffMs = Long.MIN_VALUE)
 
         val stream = requireNotNull(db.androidSyncDao().asset("sample_video_audio"))
         assertTrue(File(requireNotNull(stream.localPath)).isFile)

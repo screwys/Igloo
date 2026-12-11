@@ -18,6 +18,25 @@ internal const val youtubeVideoPrimaryAssetSql =
        OR (asset_kind = 'post_audio' AND LOWER(COALESCE(content_type, '')) LIKE 'audio/%')
     )"""
 
+/**
+ * SQL predicate, over `asa`, that holds unless the asset is the primary binary
+ * of a TikTok/Instagram post that has aged out of the Moments window and is
+ * neither bookmarked nor liked. Android keeps such posts as metadata and plays
+ * them from the server.
+ */
+internal const val momentPrimaryAssetInWindowSql =
+    """(
+       NOT ${youtubeVideoPrimaryAssetSql}
+       OR NOT EXISTS (
+         SELECT 1 FROM android_sync_heads mh
+         WHERE mh.owner_kind = 'video' AND mh.owner_id = asa.owner_id
+           AND mh.retention_bucket = 'moments'
+           AND mh.retain_at_ms <= :momentsCutoffMs
+       )
+       OR EXISTS (SELECT 1 FROM bookmarks b WHERE b.video_id = asa.owner_id)
+       OR EXISTS (SELECT 1 FROM feed_likes fl WHERE fl.tweet_id = asa.owner_id)
+    )"""
+
 data class AndroidSyncHealthCounts(
     val total: Int,
     val verified: Int,
@@ -140,7 +159,11 @@ interface AndroidSyncDao {
                 AND owner_kind != 'video'
                 AND (:youtubeDays = 0 OR retain_at_ms <= :youtubeCutoffMs)
               )
-           OR (retention_bucket = 'moments' AND (:momentsDays = 0 OR retain_at_ms <= :momentsCutoffMs))
+           OR (
+                retention_bucket = 'moments'
+                AND owner_kind != 'video'
+                AND (:momentsDays = 0 OR retain_at_ms <= :momentsCutoffMs)
+              )
            OR (retention_bucket = 'story' AND (:storyHours = 0 OR retain_at_ms <= :storyCutoffMs))
         ORDER BY owner_kind, owner_id
         """,
@@ -384,6 +407,7 @@ interface AndroidSyncDao {
               )
             )
           )
+          AND ${momentPrimaryAssetInWindowSql}
         ORDER BY
           CASE WHEN asa.owner_kind = 'youtube_video'
                   AND ${youtubeVideoPrimaryAssetSql}
@@ -399,6 +423,7 @@ interface AndroidSyncDao {
     suspend fun claimableAssets(
         nowMs: Long,
         youtubeCutoffMs: Long,
+        momentsCutoffMs: Long,
         limit: Int,
     ): List<AndroidSyncAssetEntity>
 
@@ -439,9 +464,10 @@ interface AndroidSyncDao {
               )
             )
           )
+          AND ${momentPrimaryAssetInWindowSql}
         """,
     )
-    suspend fun earliestAssetAttemptAfter(nowMs: Long, youtubeCutoffMs: Long): Long?
+    suspend fun earliestAssetAttemptAfter(nowMs: Long, youtubeCutoffMs: Long, momentsCutoffMs: Long): Long?
 
     @Query(
         """
@@ -464,6 +490,17 @@ interface AndroidSyncDao {
         """,
     )
     suspend fun expiredAutomaticYoutubeVideoPrimaryAssets(youtubeCutoffMs: Long): List<AndroidSyncAssetEntity>
+
+    @Query(
+        """
+        SELECT asa.*
+        FROM android_sync_assets asa
+        WHERE asa.local_path IS NOT NULL
+          AND NOT ${momentPrimaryAssetInWindowSql}
+        ORDER BY asa.asset_id
+        """,
+    )
+    suspend fun expiredAutomaticMomentPrimaryAssets(momentsCutoffMs: Long): List<AndroidSyncAssetEntity>
 
     @Query(
         """
@@ -545,15 +582,18 @@ interface AndroidSyncDao {
                SUM(CASE WHEN asa.state = 'server_missing' THEN 1 ELSE 0 END) AS missing,
                COALESCE(SUM(CASE WHEN asa.local_path IS NOT NULL THEN asa.size_bytes ELSE 0 END), 0) AS verifiedBytes
         FROM android_sync_assets asa
-        WHERE asa.transfer_required = 1
-           OR EXISTS (
-             SELECT 1 FROM offline_video_downloads requested_transfer
-             WHERE requested_transfer.video_id = asa.owner_id
-               AND requested_transfer.state IN ('requested', 'downloaded')
-           )
+        WHERE (
+            asa.transfer_required = 1
+            OR EXISTS (
+              SELECT 1 FROM offline_video_downloads requested_transfer
+              WHERE requested_transfer.video_id = asa.owner_id
+                AND requested_transfer.state IN ('requested', 'downloaded')
+            )
+          )
+          AND ${momentPrimaryAssetInWindowSql}
         """,
     )
-    suspend fun healthCounts(): AndroidSyncHealthCounts
+    suspend fun healthCounts(momentsCutoffMs: Long): AndroidSyncHealthCounts
 
     @Query(
         """

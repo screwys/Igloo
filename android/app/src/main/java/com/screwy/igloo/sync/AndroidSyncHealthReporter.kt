@@ -19,7 +19,10 @@ internal class AndroidSyncHealthReporter(
     private val nowMsProvider: () -> Long,
 ) {
     suspend fun report(cursor: String, retention: AndroidSyncRetentionRequest): Boolean {
-        val counts = dao.healthCounts()
+        val momentsCutoffMs =
+            if (retention.momentsDays <= 0) Long.MAX_VALUE
+            else nowMsProvider() - TimeUnit.DAYS.toMillis(retention.momentsDays.toLong())
+        val counts = dao.healthCounts(momentsCutoffMs)
         val req = AndroidSyncHealthRequest(
             cursor = cursor,
             reported_at_ms = nowMsProvider(),

@@ -21,15 +21,16 @@ import (
 )
 
 const (
-	androidSyncLegacyModelVersion   = 1
-	androidSyncPreviousModelVersion = 2
-	androidSyncModelVersion         = 3
-	androidSyncChangePageSize       = 500
-	androidSyncPriorityPageSize     = 500
-	androidSyncBootstrapPageSize    = 1000
-	androidSyncReconcileMaxOwners   = 500
-	androidSyncSessionLifetime      = 30 * time.Minute
-	androidSyncMaxSessions          = 4
+	androidSyncLegacyModelVersion           = 1
+	androidSyncPreviousModelVersion         = 2
+	androidSyncFeedRankSnapshotModelVersion = 3
+	androidSyncModelVersion                 = 4
+	androidSyncChangePageSize               = 500
+	androidSyncPriorityPageSize             = 500
+	androidSyncBootstrapPageSize            = 1000
+	androidSyncReconcileMaxOwners           = 500
+	androidSyncSessionLifetime              = 30 * time.Minute
+	androidSyncMaxSessions                  = 4
 )
 
 type androidSyncCursor struct {
@@ -205,7 +206,7 @@ func (s *Server) writeAndroidSyncBootstrapPage(w http.ResponseWriter, cursor and
 	response := map[string]any{
 		"changes": changes, "next_cursor": encoded, "end_of_stream": finished,
 	}
-	if session.Version >= androidSyncModelVersion {
+	if session.Version >= androidSyncFeedRankSnapshotModelVersion {
 		response["newer_available"] = false
 	}
 	writeJSON(w, http.StatusOK, response)
@@ -289,7 +290,7 @@ func (s *Server) handleAndroidSyncChanges(w http.ResponseWriter, r *http.Request
 			return errAndroidSyncResetRequired
 		}
 		excludedKinds := []string{androidSyncFeedRankSnapshotOwnerKind}
-		if cursor.Version >= androidSyncModelVersion {
+		if cursor.Version >= androidSyncFeedRankSnapshotModelVersion {
 			excludedKinds = []string{"feed_rank"}
 		}
 		heads, err := snapshot.ListAndroidSyncHeadsThroughExcludingKinds(
@@ -305,11 +306,12 @@ func (s *Server) handleAndroidSyncChanges(w http.ResponseWriter, r *http.Request
 		if !finished {
 			heads = heads[:androidSyncChangePageSize]
 		}
-		if newSession && cursor.Version >= androidSyncModelVersion && len(heads) > 0 {
+		if newSession && cursor.Version >= androidSyncFeedRankSnapshotModelVersion && len(heads) > 0 {
 			selection, selectionErr := s.buildAndroidSyncV3Selection(
 				snapshot,
 				retention,
 				session.CreatedAt.UnixMilli(),
+				cursor.Version,
 			)
 			if selectionErr != nil {
 				return selectionErr
@@ -368,14 +370,14 @@ func (s *Server) handleAndroidSyncChanges(w http.ResponseWriter, r *http.Request
 	}
 	endOfStream := finished && caughtUp
 	newerAvailable := false
-	if cursor.Version >= androidSyncModelVersion && finished {
+	if cursor.Version >= androidSyncFeedRankSnapshotModelVersion && finished {
 		endOfStream = true
 		newerAvailable = !caughtUp
 	}
 	response := map[string]any{
 		"changes": changes, "next_cursor": next, "end_of_stream": endOfStream,
 	}
-	if cursor.Version >= androidSyncModelVersion {
+	if cursor.Version >= androidSyncFeedRankSnapshotModelVersion {
 		response["newer_available"] = newerAvailable
 	}
 	slog.Info(
@@ -516,7 +518,7 @@ func (s *Server) handleAndroidSyncPriorityState(w http.ResponseWriter, r *http.R
 				time.Now().UnixMilli(),
 				nil,
 				momentIDs,
-				androidSyncFullYoutubeMetadataForVersion(cursor.Version),
+				androidSyncSelectionModeForVersion(cursor.Version),
 			)
 			if selectionErr != nil {
 				return selectionErr
@@ -570,6 +572,7 @@ func (s *Server) handleAndroidSyncPriorityState(w http.ResponseWriter, r *http.R
 func androidSyncModelVersionSupported(version int) bool {
 	return version == androidSyncLegacyModelVersion ||
 		version == androidSyncPreviousModelVersion ||
+		version == androidSyncFeedRankSnapshotModelVersion ||
 		version == androidSyncModelVersion
 }
 
@@ -579,6 +582,15 @@ func androidSyncFullYoutubeMetadataRequested(r *http.Request) bool {
 
 func androidSyncFullYoutubeMetadataForVersion(version int) bool {
 	return version >= androidSyncPreviousModelVersion
+}
+
+// androidSyncSelectionModeForVersion is the content selection a protocol
+// version was built against. Version 4 adds full Moments metadata.
+func androidSyncSelectionModeForVersion(version int) db.AndroidSyncSelectionMode {
+	return db.AndroidSyncSelectionMode{
+		FullYoutubeMetadata: androidSyncFullYoutubeMetadataForVersion(version),
+		FullMomentsMetadata: version >= androidSyncModelVersion,
+	}
 }
 
 func androidSyncRequestedModelVersion(r *http.Request, fullYoutubeMetadata bool) (int, error) {

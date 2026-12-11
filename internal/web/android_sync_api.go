@@ -677,9 +677,9 @@ func (s *Server) buildAndroidSyncAssets(database *db.DB, sets db.AndroidSyncDesi
 func androidSyncInventoryAssetTransferRequired(row db.Asset, sets db.AndroidSyncDesiredSets) bool {
 	switch row.AssetKind {
 	case "video_stream", "post_media", "post_audio":
-		if row.OwnerKind == "youtube_video" {
-			_, ok := sets.MediaVideos[row.OwnerID]
-			return ok
+		if _, ok := sets.Videos[row.OwnerID]; ok {
+			_, media := sets.MediaVideos[row.OwnerID]
+			return media
 		}
 	}
 	return true
@@ -691,12 +691,11 @@ func androidSyncInventoryAssetDesired(row db.Asset, sets db.AndroidSyncDesiredSe
 		_, ok := sets.Channels[row.OwnerID]
 		return ok
 	case "video_stream", "post_media", "post_audio":
-		// The web library admits all three primary video asset kinds. Keep their
-		// descriptors on Android even when their bytes fall outside its automatic
-		// download window, so remote playback and an explicit download stay possible.
-		if row.OwnerKind == "youtube_video" {
-			_, ok := sets.Videos[row.OwnerID]
-			return ok
+		// Keep primary descriptors on Android even when their bytes fall outside
+		// its automatic download window, so remote playback and an explicit
+		// download stay possible.
+		if _, ok := sets.Videos[row.OwnerID]; ok {
+			return true
 		}
 		if _, ok := sets.MediaVideos[row.OwnerID]; ok {
 			return true

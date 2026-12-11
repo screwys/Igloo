@@ -1,6 +1,8 @@
 package com.screwy.igloo.channel
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,6 +31,7 @@ import com.screwy.igloo.data.entity.ThreadedFeedRow
 import com.screwy.igloo.feed.FeedMediaGridModel
 import com.screwy.igloo.feed.SocialPostModel
 import com.screwy.igloo.feed.buildProfileOpenSnapshot
+import com.screwy.igloo.moments.ShortsPlaylistType
 import com.screwy.igloo.sync.OfflineVideoActions
 import com.screwy.igloo.ui.UiEffect
 import com.screwy.igloo.ui.UiEffects
@@ -36,6 +39,7 @@ import com.screwy.igloo.ui.UiState
 import com.screwy.igloo.ui.UiStateSwitch
 import com.screwy.igloo.ui.component.BookmarkCategoryDisplay
 import com.screwy.igloo.ui.component.BookmarkTarget
+import com.screwy.igloo.ui.component.CenteredTabs
 import com.screwy.igloo.ui.component.ChannelProfileHeaderLabels
 import com.screwy.igloo.ui.component.ChannelProfileHeaderUiModel
 import com.screwy.igloo.ui.component.ComposeChannelHeader
@@ -224,9 +228,9 @@ fun ChannelRoute(
                     vm = vm,
                     currentChannelId = channelId,
                     headerContent = headerContent(profileHeader),
-                    onOpenMoment = { item ->
+                    onOpenMoment = { playlistType, item ->
                         navigator.openShorts(
-                            playlistType = "channel",
+                            playlistType = playlistType.routeValue,
                             playlistId = channelId,
                             videoId = item.videoId,
                             source = IglooNavigationSource.Channel,
@@ -367,26 +371,45 @@ private fun ChannelTwitterBody(
     )
 }
 
-/** TikTok / Instagram body — channel-scoped shorts grid. */
+/** TikTok / Instagram body — channel-scoped shorts grid with Moments and Reposts tabs. */
 @Composable
 private fun ChannelMomentsBody(
     vm: ChannelViewModel,
     currentChannelId: String,
     headerContent: @Composable () -> Unit,
-    onOpenMoment: (MomentThumbnailItem) -> Unit,
+    onOpenMoment: (ShortsPlaylistType, MomentThumbnailItem) -> Unit,
     onChannelClick: (String) -> Unit,
 ) {
-    val thumbs by vm.momentThumbs.collectAsStateWithLifecycle()
+    var section by rememberSaveable { mutableStateOf(ShortsPlaylistType.Channel) }
+    val thumbs by (if (section == ShortsPlaylistType.ChannelReposts) vm.repostThumbs else vm.momentThumbs)
+        .collectAsStateWithLifecycle()
+    val momentsLabel = stringResource(R.string.nav_moments)
+    val repostsLabel = stringResource(R.string.profile_reposts)
     MomentsGrid(
         items = thumbs,
         onItemClick = { _, index ->
-            thumbs.getOrNull(index)?.let(onOpenMoment)
+            thumbs.getOrNull(index)?.let { onOpenMoment(section, it) }
         },
         onSwipeLeftOnItem = { cid ->
             if (cid != currentChannelId) onChannelClick(cid)
         },
         showScrollFabs = true,
-        headerContent = headerContent,
+        headerContent = {
+            Column {
+                headerContent()
+                CenteredTabs(
+                    tabs = listOf(
+                        ShortsPlaylistType.Channel.routeValue to momentsLabel,
+                        ShortsPlaylistType.ChannelReposts.routeValue to repostsLabel,
+                    ),
+                    selected = section.routeValue,
+                    onSelected = { key ->
+                        section = ShortsPlaylistType.entries.first { it.routeValue == key }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
     )
 }
 

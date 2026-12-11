@@ -5,6 +5,7 @@ enum class ShortsPlaylistType(val routeValue: String) {
     AllMoments("all_moments"),
     Bookmarks("bookmarks"),
     Channel("channel"),
+    ChannelReposts("channel_reposts"),
     Story("story"),
     StoryTray("stories"),
 }
@@ -19,6 +20,7 @@ data class ShortsPlaylistSpec(
     val routePlaylistId: String
         get() = when (type) {
             ShortsPlaylistType.Channel,
+            ShortsPlaylistType.ChannelReposts,
             ShortsPlaylistType.Story -> playlistId.trim()
             ShortsPlaylistType.Bookmarks -> playlistId.trim().takeIf { it.isNotEmpty() } ?: RootPlaylistId
             ShortsPlaylistType.StoryTray -> RootPlaylistId
@@ -48,6 +50,11 @@ data class ShortsPlaylistSpec(
             return ShortsPlaylistSpec(ShortsPlaylistType.Channel, id)
         }
 
+        fun channelReposts(channelId: String?): ShortsPlaylistSpec? {
+            val id = channelId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return ShortsPlaylistSpec(ShortsPlaylistType.ChannelReposts, id)
+        }
+
         fun story(channelId: String?): ShortsPlaylistSpec? {
             val id = channelId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
             return ShortsPlaylistSpec(ShortsPlaylistType.Story, id)
@@ -64,6 +71,7 @@ data class ShortsPlaylistSpec(
                 ShortsPlaylistType.AllMoments -> allMoments()
                 ShortsPlaylistType.Bookmarks -> bookmarks(routeId)
                 ShortsPlaylistType.Channel -> channel(routeId)
+                ShortsPlaylistType.ChannelReposts -> channelReposts(routeId)
                 ShortsPlaylistType.Story -> story(routeId)
                 ShortsPlaylistType.StoryTray -> storyTray()
             }

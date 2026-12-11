@@ -99,7 +99,7 @@ class AndroidSyncMirror(
         val retention = retentionProvider().validated()
         val state = requireChangesState()
         val result = try {
-            assetDrainer.drain(youtubeCutoffMs(retention))
+            assetDrainer.drain(youtubeCutoffMs(retention), momentsCutoffMs(retention))
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             if (e is AndroidSyncAssetChangedException) throw e
@@ -536,8 +536,7 @@ class AndroidSyncMirror(
                     .upsertIfNotOlder(AndroidSyncChangeDecoder.momentsCursor(change))
             "setting" -> {
                 val value = AndroidSyncChangeDecoder.setting(change)
-                if (change.owner_id == PreferencesRepo.Keys.X_ACCOUNT_REGION_ENABLED ||
-                    change.owner_id == PreferencesRepo.Keys.X_COMMUNITY_NOTES_ENABLED) {
+                if (change.owner_id in STORED_SERVER_SETTING_KEYS) {
                     db.preferenceDao().put(change.owner_id, value, serverNowMsProvider())
                 }
             }
@@ -739,8 +738,7 @@ class AndroidSyncMirror(
             "channel_star" -> db.channelStarDao().delete(ownerId)
             "channel_setting" -> db.channelSettingDao().delete(ownerId)
             "moments_cursor" -> db.momentsCursorDao().delete(ownerId)
-            "setting" -> if (ownerId == PreferencesRepo.Keys.X_ACCOUNT_REGION_ENABLED ||
-                ownerId == PreferencesRepo.Keys.X_COMMUNITY_NOTES_ENABLED) {
+            "setting" -> if (ownerId in STORED_SERVER_SETTING_KEYS) {
                 db.preferenceDao().delete(ownerId)
             }
             "feed" -> if (ownerId !in protectedContent) db.feedItemDao().deleteByIds(listOf(ownerId))
@@ -842,7 +840,9 @@ class AndroidSyncMirror(
                             )
                         }
                     }
-                    val expiredPrimaryAssets = dao.expiredAutomaticYoutubeVideoPrimaryAssets(youtubeCutoffMs(retention))
+                    val expiredPrimaryAssets =
+                        dao.expiredAutomaticYoutubeVideoPrimaryAssets(youtubeCutoffMs(retention)) +
+                            dao.expiredAutomaticMomentPrimaryAssets(momentsCutoffMs(retention))
                     if (expiredPrimaryAssets.isNotEmpty()) {
                         dao.resetVerifiedLocalPaths(expiredPrimaryAssets.map(AndroidSyncAssetEntity::assetId))
                         deletedAssets += expiredPrimaryAssets
@@ -939,6 +939,10 @@ class AndroidSyncMirror(
         if (retention.youtubeDays <= 0) Long.MAX_VALUE
         else serverNowMsProvider() - retention.youtubeDays.daysMs()
 
+    private fun momentsCutoffMs(retention: AndroidSyncRetentionRequest): Long =
+        if (retention.momentsDays <= 0) Long.MAX_VALUE
+        else serverNowMsProvider() - retention.momentsDays.daysMs()
+
     private suspend fun <T> withMetadataRetry(label: String, block: suspend () -> T): T {
         var failures = 0
         while (true) {
@@ -968,6 +972,13 @@ class AndroidSyncMirror(
         const val OP_DELETE = "delete"
         const val PRUNE_BATCH_SIZE = 400
         val METADATA_RETRY_DELAYS_MS = listOf(1_000L, 5_000L, 15_000L)
+        val STORED_SERVER_SETTING_KEYS =
+            setOf(
+                PreferencesRepo.Keys.X_ACCOUNT_REGION_ENABLED,
+                PreferencesRepo.Keys.X_COMMUNITY_NOTES_ENABLED,
+                PreferencesRepo.Keys.MOMENTS_INCLUDE_REPOSTS_DEFAULT,
+                PreferencesRepo.Keys.INSTAGRAM_INCLUDE_TAGGED_DEFAULT,
+            )
         val SELECTION_SETTING_KEYS =
             setOf(
                 "moments_include_reposts_default",

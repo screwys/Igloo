@@ -256,8 +256,10 @@ class MomentsViewModel(
             rowsForScope = { scope ->
                 when (scope) {
                     "stories" -> flowOf(emptyList())
-                    "following" -> db.momentReadDao().momentsFollowingFlow()
-                    else -> db.momentReadDao().momentsAllFlow()
+                    "following" -> prefs.momentsFeedCutoffMs()
+                        .flatMapLatest { cutoff -> db.momentReadDao().momentsFollowingFlow(cutoff) }
+                    else -> prefs.momentsFeedCutoffMs()
+                        .flatMapLatest { cutoff -> db.momentReadDao().momentsAllFlow(cutoff) }
                 }
             },
             cursorForScope = { scope ->
@@ -292,10 +294,12 @@ class MomentsViewModel(
         scopedShortsSnapshotFlow(
             activeTab = activeTab,
             rowsForScope = { scope ->
-                if (scope == "following") {
-                    db.momentReadDao().playerMomentsFollowingFlow()
-                } else {
-                    db.momentReadDao().playerMomentsAllFlow()
+                prefs.momentsFeedCutoffMs().flatMapLatest { cutoff ->
+                    if (scope == "following") {
+                        db.momentReadDao().playerMomentsFollowingFlow(cutoff)
+                    } else {
+                        db.momentReadDao().playerMomentsAllFlow(cutoff)
+                    }
                 }
             },
             cursorForScope = ::resolvedMomentsCursorFlow,
@@ -370,8 +374,10 @@ class MomentsViewModel(
                 if (cursor == null || cursor.sortAtMs > 0L || cursorVideoId.isEmpty()) {
                     flowOf(cursor)
                 } else {
-                    db.momentReadDao()
-                        .momentSortAtFlow(cursorVideoId, cursorScope)
+                    prefs.momentsFeedCutoffMs()
+                        .flatMapLatest { cutoff ->
+                            db.momentReadDao().momentSortAtFlow(cursorVideoId, cursorScope, cutoff)
+                        }
                         .map { currentSortAtMs ->
                             cursor.copy(
                                 sortAtMs = currentSortAtMs?.takeIf { it > 0L } ?: 0L,

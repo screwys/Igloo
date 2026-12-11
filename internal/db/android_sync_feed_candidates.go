@@ -258,7 +258,7 @@ func (db *DB) ListAndroidSyncDesiredContentAmong(
 		nowMs,
 		feedCandidates,
 		videoCandidates,
-		true,
+		AndroidSyncSelectionMode{FullYoutubeMetadata: true},
 	)
 }
 
@@ -271,7 +271,7 @@ func (db *DB) ListAndroidSyncDesiredContentAmongForMode(
 	nowMs int64,
 	feedCandidates []string,
 	videoCandidates []string,
-	fullYoutubeMetadata bool,
+	mode AndroidSyncSelectionMode,
 ) (AndroidSyncDesiredSets, error) {
 	out := AndroidSyncDesiredSets{
 		Tweets:           map[string]struct{}{},
@@ -290,7 +290,7 @@ func (db *DB) ListAndroidSyncDesiredContentAmongForMode(
 		out.TweetAssetOwners[id] = struct{}{}
 	}
 
-	selectedVideos, err := db.listAndroidSyncDesiredVideoIDsAmong(settings, nowMs, videoCandidates, fullYoutubeMetadata)
+	selectedVideos, err := db.listAndroidSyncDesiredVideoIDsAmong(settings, nowMs, videoCandidates, mode)
 	if err != nil {
 		return out, err
 	}
@@ -298,7 +298,15 @@ func (db *DB) ListAndroidSyncDesiredContentAmongForMode(
 	for id := range selectedVideos {
 		out.MediaVideos[id] = struct{}{}
 	}
-	if fullYoutubeMetadata {
+	if mode.FullMomentsMetadata {
+		if err := db.excludeAndroidSyncMetadataOnlyMomentStreams(
+			out.MediaVideos,
+			retentionCutoffMs(nowMs, settings.MomentsDays),
+		); err != nil {
+			return out, err
+		}
+	}
+	if mode.FullYoutubeMetadata {
 		if err := db.excludeAndroidSyncMetadataOnlyVideoStreams(
 			out.MediaVideos,
 			retentionCutoffMs(nowMs, settings.YoutubeDays),
@@ -313,7 +321,7 @@ func (db *DB) listAndroidSyncDesiredVideoIDsAmong(
 	settings AndroidRetentionSettings,
 	nowMs int64,
 	candidates []string,
-	fullYoutubeMetadata bool,
+	mode AndroidSyncSelectionMode,
 ) (map[string]struct{}, error) {
 	candidates = uniqueStrings(candidates)
 	selected := make(map[string]struct{}, len(candidates))
@@ -321,6 +329,9 @@ func (db *DB) listAndroidSyncDesiredVideoIDsAmong(
 		return selected, nil
 	}
 	momentsCutoff := retentionCutoffMs(nowMs, settings.MomentsDays)
+	if mode.FullMomentsMetadata {
+		momentsCutoff = math.MinInt64
+	}
 	storyCutoff := int64(math.MaxInt64)
 	if settings.StoryHours > 0 {
 		storyCutoff = nowMs - int64(settings.StoryHours)*3_600_000
@@ -331,17 +342,17 @@ func (db *DB) listAndroidSyncDesiredVideoIDsAmong(
 		AND COALESCE(v.published_at, 0) >= ?
 		AND NOT ` + webOnlyStreamExistsSQL("v.video_id") + `
 		AND EXISTS (SELECT 1 FROM channel_follows cf WHERE cf.channel_id = v.channel_id))`
-	if fullYoutubeMetadata {
+	if mode.FullYoutubeMetadata {
 		youtubeSelection = `(` + androidSyncWebYoutubeLibraryPredicate("v") + `)
 			OR (v.channel_id ILIKE 'youtube_%' AND COALESCE(v.is_temp, 0) = 1)`
 	}
 
 	for _, chunk := range stringChunks(candidates, androidSyncProjectionChunkSize) {
 		args := stringsToAny(chunk)
-		if !fullYoutubeMetadata {
+		if !mode.FullYoutubeMetadata {
 			args = append(args, retentionCutoffMs(nowMs, settings.YoutubeDays))
 		}
-		args = append(args, momentsCutoff, momentsCutoff, storyCutoff)
+		args = append(args, momentsCutoff, boolToInt(mode.FullMomentsMetadata), momentsCutoff, storyCutoff)
 		if err := db.collectStrings(`
 			SELECT v.video_id
 			FROM videos v
@@ -358,6 +369,16 @@ func (db *DB) listAndroidSyncDesiredVideoIDsAmong(
 			    ((v.channel_id ILIKE 'youtube_%' OR v.channel_id ILIKE 'tiktok_%' OR v.channel_id ILIKE 'instagram_%')
 			      AND (EXISTS (SELECT 1 FROM bookmarks b WHERE b.video_id = v.video_id)
 			        OR EXISTS (SELECT 1 FROM feed_likes fl WHERE fl.tweet_id = v.video_id)))
+			    OR
+			    (? != 0
+			      AND (v.channel_id ILIKE 'tiktok_%' OR v.channel_id ILIKE 'instagram_%')
+			      AND COALESCE(v.source_kind, '') != 'story'
+			      AND EXISTS (
+			        SELECT 1
+			        FROM video_repost_sources vrs
+			        JOIN channel_follows rcf ON rcf.channel_id = vrs.reposter_channel_id
+			        WHERE vrs.video_id = v.video_id
+			      ))
 			    OR
 			    (`+sourceWindowPlatformEnabledClause("v", includeMomentReposts, includeInstagramTagged)+`
 			      AND COALESCE(v.source_kind, '') != 'story'

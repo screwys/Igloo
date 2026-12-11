@@ -96,8 +96,10 @@ class ShortsRouteViewModel(
             if (cursor == null || cursor.sortAtMs > 0L || cursorVideoId.isEmpty()) {
                 flowOf(cursor)
             } else {
-                db.momentReadDao()
-                    .momentSortAtFlow(cursorVideoId, momentsCursorScope)
+                prefs.momentsFeedCutoffMs()
+                    .flatMapLatest { cutoff ->
+                        db.momentReadDao().momentSortAtFlow(cursorVideoId, momentsCursorScope, cutoff)
+                    }
                     .map { currentSortAtMs ->
                         cursor.copy(sortAtMs = currentSortAtMs?.takeIf { it > 0L } ?: 0L)
                     }
@@ -447,14 +449,17 @@ class ShortsRouteViewModel(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun playlistFlow() = when (playlistSpec.type) {
-        ShortsPlaylistType.Moments -> db.momentReadDao()
-            .playerMomentsFollowingFlow()
+        ShortsPlaylistType.Moments -> prefs.momentsFeedCutoffMs()
+            .flatMapLatest { cutoff -> db.momentReadDao().playerMomentsFollowingFlow(cutoff) }
             .map { rows -> rows.map(::toPlayerMomentItem) }
-        ShortsPlaylistType.AllMoments -> db.momentReadDao()
-            .playerMomentsAllFlow()
+        ShortsPlaylistType.AllMoments -> prefs.momentsFeedCutoffMs()
+            .flatMapLatest { cutoff -> db.momentReadDao().playerMomentsAllFlow(cutoff) }
             .map { rows -> rows.map(::toPlayerMomentItem) }
         ShortsPlaylistType.Channel -> db.momentReadDao()
             .channelMomentsFlow(playlistSpec.playlistId)
+            .map { rows -> rows.map(::toPlayerMomentItem) }
+        ShortsPlaylistType.ChannelReposts -> db.momentReadDao()
+            .channelRepostsFlow(playlistSpec.playlistId)
             .map { rows -> rows.map(::toPlayerMomentItem) }
         ShortsPlaylistType.Story -> prefs.storiesWindowHours()
             .flatMapLatest { hours ->

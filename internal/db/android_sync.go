@@ -19,6 +19,18 @@ type AndroidSyncDesiredSets struct {
 	Channels         map[string]struct{}
 }
 
+// AndroidSyncSelectionMode is the content selection an Android sync protocol
+// version expects.
+type AndroidSyncSelectionMode struct {
+	// FullYoutubeMetadata admits the web YouTube library as metadata; Android
+	// prunes primary binaries outside its YouTube window.
+	FullYoutubeMetadata bool
+	// FullMomentsMetadata admits every followed TikTok/Instagram post and every
+	// repost by a followed channel as metadata; only posts inside the Moments
+	// window transfer their primary binaries automatically.
+	FullMomentsMetadata bool
+}
+
 func (s AndroidSyncDesiredSets) SortedTweets() []string { return sortedKeys(s.Tweets) }
 func (s AndroidSyncDesiredSets) SortedTweetAssetOwners() []string {
 	owners := make(map[string]struct{}, len(s.Tweets)+len(s.TweetAssetOwners))
@@ -220,22 +232,22 @@ func (db *DB) ListAndroidSyncDesiredFeedAssetOwners(feedDays int, nowMs int64) (
 }
 
 // ListAndroidSyncDesiredContent returns the full YouTube metadata selection
-// without expanding its identity dependencies. The legacy Android protocol
-// uses ListAndroidSyncDesiredContentForMode with fullYoutubeMetadata false.
+// without expanding its identity dependencies.
 func (db *DB) ListAndroidSyncDesiredContent(settings AndroidRetentionSettings, nowMs int64) (AndroidSyncDesiredSets, error) {
-	return db.ListAndroidSyncDesiredContentForMode(settings, nowMs, true)
+	return db.ListAndroidSyncDesiredContentForMode(settings, nowMs, AndroidSyncSelectionMode{FullYoutubeMetadata: true})
 }
 
 // ListAndroidSyncDesiredContentForMode returns the canonical retained/protected
-// content selection without expanding its identity dependencies. When
-// fullYoutubeMetadata is true, ordinary ready YouTube videos use the same
-// admission rule as the web Videos page and Android retains their metadata
-// independently from their primary-video transfer window. False preserves the
-// retention-window selection used by the legacy Android protocol.
+// content selection without expanding its identity dependencies. With
+// FullYoutubeMetadata, ordinary ready YouTube videos use the same admission
+// rule as the web Videos page and Android retains their metadata independently
+// from their primary-video transfer window. FullMomentsMetadata does the same
+// for followed TikTok/Instagram posts and reposts by followed channels against
+// the Moments window.
 func (db *DB) ListAndroidSyncDesiredContentForMode(
 	settings AndroidRetentionSettings,
 	nowMs int64,
-	fullYoutubeMetadata bool,
+	mode AndroidSyncSelectionMode,
 ) (AndroidSyncDesiredSets, error) {
 	out := AndroidSyncDesiredSets{
 		Tweets:           map[string]struct{}{},
@@ -265,6 +277,10 @@ func (db *DB) ListAndroidSyncDesiredContentForMode(
 	if settings.StoryHours > 0 {
 		storyCutoff = nowMs - int64(settings.StoryHours)*3_600_000
 	}
+	momentsMetadataCutoff := momentsCutoff
+	if mode.FullMomentsMetadata {
+		momentsMetadataCutoff = math.MinInt64
+	}
 	includeMomentReposts := db.MomentsIncludeRepostsEnabled()
 	includeInstagramTagged := db.InstagramIncludeTaggedEnabled()
 	includeSourceWindows := includeMomentReposts || includeInstagramTagged
@@ -277,13 +293,24 @@ func (db *DB) ListAndroidSyncDesiredContentForMode(
 
 	if err := collect(
 		"content_videos",
-		androidSyncDesiredVideoRowsSQL("v.video_id", fullYoutubeMetadata),
-		androidSyncDesiredVideoRowsArgs(fullYoutubeMetadata, youtubeCutoff, momentsCutoff),
+		androidSyncDesiredVideoRowsSQL("v.video_id", mode.FullYoutubeMetadata),
+		androidSyncDesiredVideoRowsArgs(mode.FullYoutubeMetadata, youtubeCutoff, momentsMetadataCutoff),
 		out.Videos,
 	); err != nil {
 		return out, fmt.Errorf("android sync desired content videos: %w", err)
 	}
-	if includeSourceWindows {
+	if mode.FullMomentsMetadata {
+		if err := collect("repost_content_videos", `
+			SELECT DISTINCT v.video_id
+			FROM videos v
+			INNER JOIN video_repost_sources vrs ON vrs.video_id = v.video_id
+			INNER JOIN channel_follows rcf ON rcf.channel_id = vrs.reposter_channel_id
+			WHERE (v.channel_id ILIKE 'tiktok_%' OR v.channel_id ILIKE 'instagram_%')
+			  AND COALESCE(v.source_kind, '') != 'story'
+		`, nil, out.Videos); err != nil {
+			return out, fmt.Errorf("android sync desired repost videos: %w", err)
+		}
+	} else if includeSourceWindows {
 		if err := collect("repost_content_videos", `
 			SELECT DISTINCT v.video_id
 			FROM videos v
@@ -304,7 +331,7 @@ func (db *DB) ListAndroidSyncDesiredContentForMode(
 	for id := range out.Videos {
 		out.MediaVideos[id] = struct{}{}
 	}
-	if err := db.excludeAndroidSyncVideoStreamsForMode(out.MediaVideos, youtubeCutoff, fullYoutubeMetadata); err != nil {
+	if err := db.excludeAndroidSyncVideoStreamsForMode(out.MediaVideos, youtubeCutoff, momentsCutoff, mode); err != nil {
 		return out, err
 	}
 	return out, nil
@@ -313,7 +340,7 @@ func (db *DB) ListAndroidSyncDesiredContentForMode(
 // ListAndroidSyncDesiredSets adds the identity dependencies needed to
 // materialize the full YouTube metadata selection.
 func (db *DB) ListAndroidSyncDesiredSets(settings AndroidRetentionSettings, nowMs int64) (AndroidSyncDesiredSets, error) {
-	return db.ListAndroidSyncDesiredSetsForMode(settings, nowMs, true)
+	return db.ListAndroidSyncDesiredSetsForMode(settings, nowMs, AndroidSyncSelectionMode{FullYoutubeMetadata: true})
 }
 
 // ListAndroidSyncDesiredSetsForMode adds the identity dependencies needed to
@@ -321,9 +348,9 @@ func (db *DB) ListAndroidSyncDesiredSets(settings AndroidRetentionSettings, nowM
 func (db *DB) ListAndroidSyncDesiredSetsForMode(
 	settings AndroidRetentionSettings,
 	nowMs int64,
-	fullYoutubeMetadata bool,
+	mode AndroidSyncSelectionMode,
 ) (AndroidSyncDesiredSets, error) {
-	out, err := db.ListAndroidSyncDesiredContentForMode(settings, nowMs, fullYoutubeMetadata)
+	out, err := db.ListAndroidSyncDesiredContentForMode(settings, nowMs, mode)
 	if err != nil {
 		return out, err
 	}
@@ -557,12 +584,64 @@ func (db *DB) excludeAndroidSyncMetadataOnlyVideoStreams(videoIDs map[string]str
 }
 
 func (db *DB) excludeAndroidSyncVideoStreamsForMode(
-	videoIDs map[string]struct{}, youtubeCutoff int64, fullYoutubeMetadata bool,
+	videoIDs map[string]struct{}, youtubeCutoff, momentsCutoff int64, mode AndroidSyncSelectionMode,
 ) error {
-	if fullYoutubeMetadata {
+	if mode.FullMomentsMetadata {
+		if err := db.excludeAndroidSyncMetadataOnlyMomentStreams(videoIDs, momentsCutoff); err != nil {
+			return err
+		}
+	}
+	if mode.FullYoutubeMetadata {
 		return db.excludeAndroidSyncMetadataOnlyVideoStreams(videoIDs, youtubeCutoff)
 	}
 	return db.excludeAndroidSyncLegacyVideoStreams(videoIDs, youtubeCutoff)
+}
+
+// excludeAndroidSyncMetadataOnlyMomentStreams limits automatic primary
+// transfers of TikTok/Instagram posts to the ones the Moments feeds show: a
+// followed owner's post inside the Moments window, an enabled repost by a
+// followed channel inside that window, or a bookmarked or liked post. Every
+// other selected post stays on Android as metadata for profile pages.
+func (db *DB) excludeAndroidSyncMetadataOnlyMomentStreams(videoIDs map[string]struct{}, momentsCutoff int64) error {
+	if len(videoIDs) == 0 {
+		return nil
+	}
+	videoIDsJSON, err := json.Marshal(sortedKeys(videoIDs))
+	if err != nil {
+		return err
+	}
+	includeMomentReposts := db.MomentsIncludeRepostsEnabled()
+	includeInstagramTagged := db.InstagramIncludeTaggedEnabled()
+	excluded := map[string]struct{}{}
+	if err := db.collectStrings(`
+		SELECT v.video_id
+		FROM videos v
+		WHERE v.video_id IN (SELECT value FROM jsonb_array_elements_text(?::jsonb))
+		  AND (v.channel_id ILIKE 'tiktok_%' OR v.channel_id ILIKE 'instagram_%')
+		  AND COALESCE(v.source_kind, '') != 'story'
+		  AND NOT (
+		    (COALESCE(v.published_at, 0) >= ?
+		      AND EXISTS (SELECT 1 FROM channel_follows cf WHERE cf.channel_id = v.channel_id))
+		    OR EXISTS (SELECT 1 FROM bookmarks b WHERE b.video_id = v.video_id)
+		    OR EXISTS (SELECT 1 FROM feed_likes fl WHERE fl.tweet_id = v.video_id)
+		    OR (`+sourceWindowPlatformEnabledClause("v", includeMomentReposts, includeInstagramTagged)+`
+		      AND EXISTS (
+		        SELECT 1
+		        FROM video_repost_sources vrs
+		        JOIN channel_follows rcf ON rcf.channel_id = vrs.reposter_channel_id
+		        LEFT JOIN channel_settings rcs ON rcs.channel_id = vrs.reposter_channel_id
+		        WHERE vrs.video_id = v.video_id
+		          AND COALESCE(rcs.include_reposts, 1) != 0
+		          AND COALESCE(NULLIF(vrs.reposted_at_ms, 0), NULLIF(vrs.first_seen_at_ms, 0), v.published_at, 0) >= ?
+		      ))
+		  )
+	`, []any{string(videoIDsJSON), momentsCutoff, momentsCutoff}, excluded); err != nil {
+		return fmt.Errorf("android sync moments media cutoff: %w", err)
+	}
+	for id := range excluded {
+		delete(videoIDs, id)
+	}
+	return nil
 }
 
 // excludeAndroidSyncLegacyVideoStreams preserves the former Android client

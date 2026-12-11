@@ -8,6 +8,43 @@ import com.screwy.igloo.data.entity.StoryChannelItem
 import kotlinx.coroutines.flow.Flow
 
 /**
+ * A followed owner's post the Moments feeds show: inside the Moments window, or
+ * bookmarked or liked. Older posts stay on Android only for profile pages.
+ */
+internal const val momentFeedOwnPostSql =
+    """(
+       COALESCE(v.published_at, 0) >= :momentsCutoffMs
+       OR EXISTS (SELECT 1 FROM bookmarks b WHERE b.video_id = v.video_id)
+       OR EXISTS (SELECT 1 FROM feed_likes fl WHERE fl.tweet_id = v.video_id)
+    )"""
+
+/**
+ * A repost source `vrs` of post `rv` the Moments feeds show: the platform's
+ * mirrored server setting allows it and it is inside the Moments window, or the
+ * post is bookmarked or liked.
+ */
+internal const val momentFeedRepostSql =
+    """(
+       EXISTS (SELECT 1 FROM bookmarks b WHERE b.video_id = rv.video_id)
+       OR EXISTS (SELECT 1 FROM feed_likes fl WHERE fl.tweet_id = rv.video_id)
+       OR (
+         COALESCE(NULLIF(vrs.reposted_at_ms, 0), NULLIF(vrs.first_seen_at_ms, 0), rv.published_at, 0) >= :momentsCutoffMs
+         AND (
+           (rv.channel_id LIKE 'tiktok_%' AND EXISTS (
+             SELECT 1 FROM preferences p
+             WHERE p.key = 'moments_include_reposts_default'
+               AND LOWER(TRIM(COALESCE(p.value, ''))) IN ('1', 'true', 'yes', 'on')
+           ))
+           OR (rv.channel_id LIKE 'instagram_%' AND EXISTS (
+             SELECT 1 FROM preferences p
+             WHERE p.key = 'instagram_include_tagged_default'
+               AND LOWER(TRIM(COALESCE(p.value, ''))) IN ('1', 'true', 'yes', 'on')
+           ))
+         )
+       )
+    )"""
+
+/**
  * Moments tab + all-moments grid. TikTok + Instagram shorts live on `videos`; this DAO
  * joins each row against `moment_views` for the "already viewed?" flag.
  *
@@ -34,11 +71,13 @@ interface MomentReadDao {
                                 vrs.reposter_channel_id ASC
                    ) AS rn
             FROM video_repost_sources vrs
+            INNER JOIN videos rv ON rv.video_id = vrs.video_id
             INNER JOIN channel_follows rcf ON rcf.channel_id = vrs.reposter_channel_id
             LEFT JOIN channel_settings rcs ON rcs.channel_id = vrs.reposter_channel_id
             LEFT JOIN muted_channels rmc ON rmc.channel_id = vrs.reposter_channel_id
             WHERE COALESCE(rcs.include_reposts, 1) != 0
               AND rmc.channel_id IS NULL
+              AND ${momentFeedRepostSql}
         ),
         repost_heads AS (
             SELECT * FROM allowed_reposts WHERE rn = 1
@@ -67,13 +106,13 @@ interface MomentReadDao {
         LEFT JOIN channel_profiles rp ON rp.channel_id = rh.reposter_channel_id
         WHERE (v.channel_id LIKE 'tiktok_%' OR v.channel_id LIKE 'instagram_%')
           AND COALESCE(v.source_kind, '') != 'story'
-          AND (cf.channel_id IS NOT NULL OR rh.video_id IS NOT NULL)
+          AND ((cf.channel_id IS NOT NULL AND ${momentFeedOwnPostSql}) OR rh.video_id IS NOT NULL)
           AND NOT EXISTS (SELECT 1 FROM muted_channels mc WHERE mc.channel_id = v.channel_id)
         ORDER BY CASE WHEN v.moments_all_position > 0 THEN 0 ELSE 1 END,
                  v.moments_all_position ASC, effective_moment_at_ms ASC, v.video_id ASC
         """
     )
-    fun momentsAllFlow(): Flow<List<MomentItem>>
+    fun momentsAllFlow(momentsCutoffMs: Long): Flow<List<MomentItem>>
 
     @RewriteQueriesToDropUnusedColumns
     @Query(
@@ -97,12 +136,13 @@ interface MomentReadDao {
         INNER JOIN channel_follows cf ON cf.channel_id = v.channel_id
         WHERE (v.channel_id LIKE 'tiktok_%' OR v.channel_id LIKE 'instagram_%')
           AND COALESCE(v.source_kind, '') != 'story'
+          AND ${momentFeedOwnPostSql}
           AND NOT EXISTS (SELECT 1 FROM muted_channels mc WHERE mc.channel_id = v.channel_id)
         ORDER BY CASE WHEN v.moments_following_position > 0 THEN 0 ELSE 1 END,
                  v.moments_following_position ASC, v.published_at ASC, v.video_id ASC
         """
     )
-    fun momentsFollowingFlow(): Flow<List<MomentItem>>
+    fun momentsFollowingFlow(momentsCutoffMs: Long): Flow<List<MomentItem>>
 
     /**
      * Player-only rows for the active Moments pager.
@@ -124,11 +164,13 @@ interface MomentReadDao {
                                 vrs.reposter_channel_id ASC
                    ) AS rn
             FROM video_repost_sources vrs
+            INNER JOIN videos rv ON rv.video_id = vrs.video_id
             INNER JOIN channel_follows rcf ON rcf.channel_id = vrs.reposter_channel_id
             LEFT JOIN channel_settings rcs ON rcs.channel_id = vrs.reposter_channel_id
             LEFT JOIN muted_channels rmc ON rmc.channel_id = vrs.reposter_channel_id
             WHERE COALESCE(rcs.include_reposts, 1) != 0
               AND rmc.channel_id IS NULL
+              AND ${momentFeedRepostSql}
         ),
         repost_heads AS (
             SELECT * FROM allowed_reposts WHERE rn = 1
@@ -156,13 +198,13 @@ interface MomentReadDao {
         LEFT JOIN channel_profiles rp ON rp.channel_id = rh.reposter_channel_id
         WHERE (v.channel_id LIKE 'tiktok_%' OR v.channel_id LIKE 'instagram_%')
           AND COALESCE(v.source_kind, '') != 'story'
-          AND (cf.channel_id IS NOT NULL OR rh.video_id IS NOT NULL)
+          AND ((cf.channel_id IS NOT NULL AND ${momentFeedOwnPostSql}) OR rh.video_id IS NOT NULL)
           AND NOT EXISTS (SELECT 1 FROM muted_channels mc WHERE mc.channel_id = v.channel_id)
         ORDER BY CASE WHEN v.moments_all_position > 0 THEN 0 ELSE 1 END,
                  v.moments_all_position ASC, effective_moment_at_ms ASC, v.video_id ASC
         """
     )
-    fun playerMomentsAllFlow(): Flow<List<MomentItem>>
+    fun playerMomentsAllFlow(momentsCutoffMs: Long): Flow<List<MomentItem>>
 
     @RewriteQueriesToDropUnusedColumns
     @Query(
@@ -185,12 +227,13 @@ interface MomentReadDao {
         INNER JOIN channel_follows cf ON cf.channel_id = v.channel_id
         WHERE (v.channel_id LIKE 'tiktok_%' OR v.channel_id LIKE 'instagram_%')
           AND COALESCE(v.source_kind, '') != 'story'
+          AND ${momentFeedOwnPostSql}
           AND NOT EXISTS (SELECT 1 FROM muted_channels mc WHERE mc.channel_id = v.channel_id)
         ORDER BY CASE WHEN v.moments_following_position > 0 THEN 0 ELSE 1 END,
                  v.moments_following_position ASC, v.published_at ASC, v.video_id ASC
         """
     )
-    fun playerMomentsFollowingFlow(): Flow<List<MomentItem>>
+    fun playerMomentsFollowingFlow(momentsCutoffMs: Long): Flow<List<MomentItem>>
 
     @Query(
         """
@@ -203,11 +246,13 @@ interface MomentReadDao {
                                 vrs.reposter_channel_id ASC
                    ) AS rn
             FROM video_repost_sources vrs
+            INNER JOIN videos rv ON rv.video_id = vrs.video_id
             INNER JOIN channel_follows rcf ON rcf.channel_id = vrs.reposter_channel_id
             LEFT JOIN channel_settings rcs ON rcs.channel_id = vrs.reposter_channel_id
             LEFT JOIN muted_channels rmc ON rmc.channel_id = vrs.reposter_channel_id
             WHERE COALESCE(rcs.include_reposts, 1) != 0
               AND rmc.channel_id IS NULL
+              AND ${momentFeedRepostSql}
         ),
         repost_heads AS (
             SELECT * FROM allowed_reposts WHERE rn = 1
@@ -232,7 +277,7 @@ interface MomentReadDao {
         LIMIT 1
         """
     )
-    fun momentSortAtFlow(videoId: String, scope: String): Flow<Long?>
+    fun momentSortAtFlow(videoId: String, scope: String, momentsCutoffMs: Long): Flow<Long?>
 
     @RewriteQueriesToDropUnusedColumns
     @Query(
@@ -384,6 +429,37 @@ interface MomentReadDao {
         """
     )
     fun channelMomentsFlow(channelId: String): Flow<List<MomentItem>>
+
+    /** Moments the channel reposted, newest repost first, for its profile Reposts tab. */
+    @RewriteQueriesToDropUnusedColumns
+    @Query(
+        """
+        SELECT v.*,
+               CASE WHEN mv.video_id IS NOT NULL THEN 1 ELSE 0 END AS is_viewed,
+               mv.viewed_at                                        AS viewed_at,
+               c.name                                              AS channel_name,
+               c.source_id                                         AS channel_source_id,
+               CASE WHEN cf.channel_id IS NOT NULL THEN 1 ELSE 0 END AS channel_is_followed,
+               vrs.reposter_channel_id                             AS reposter_channel_id,
+               COALESCE(rp.handle, '')                             AS reposter_handle,
+               COALESCE(rp.display_name, '')                       AS reposter_display_name,
+               COALESCE(NULLIF(rp.display_name, ''), '@' || LTRIM(rp.handle, '@'), '') AS repost_author_label,
+               1                                                   AS repost_count,
+               1                                                   AS repost_introduced,
+               COALESCE(NULLIF(vrs.reposted_at_ms, 0), NULLIF(vrs.first_seen_at_ms, 0), v.published_at, 0) AS effective_moment_at_ms
+        FROM video_repost_sources vrs
+        INNER JOIN videos v       ON v.video_id = vrs.video_id
+        LEFT JOIN moment_views mv ON v.video_id = mv.video_id
+        LEFT JOIN channels c      ON c.channel_id = v.channel_id
+        LEFT JOIN channel_follows cf ON cf.channel_id = v.channel_id
+        LEFT JOIN channel_profiles rp ON rp.channel_id = vrs.reposter_channel_id
+        WHERE vrs.reposter_channel_id = :channelId
+          AND (v.channel_id LIKE 'tiktok_%' OR v.channel_id LIKE 'instagram_%')
+          AND COALESCE(v.source_kind, '') != 'story'
+        ORDER BY effective_moment_at_ms DESC, v.video_id DESC
+        """
+    )
+    fun channelRepostsFlow(channelId: String): Flow<List<MomentItem>>
 
     @RewriteQueriesToDropUnusedColumns
     @Query(

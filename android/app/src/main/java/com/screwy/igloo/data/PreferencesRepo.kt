@@ -41,6 +41,9 @@ class PreferencesRepo(
         const val SHOW_X_ACCOUNT_REGION = "show_x_account_region"
         const val X_COMMUNITY_NOTES_ENABLED = "x_community_notes_enabled"
         const val SHOW_X_COMMUNITY_NOTES = "show_x_community_notes"
+        // Server settings the Moments feed queries read from this table.
+        const val MOMENTS_INCLUDE_REPOSTS_DEFAULT = "moments_include_reposts_default"
+        const val INSTAGRAM_INCLUDE_TAGGED_DEFAULT = "instagram_include_tagged_default"
         // Server
         const val SERVER_URL                 = "server_url"
 
@@ -246,6 +249,11 @@ class PreferencesRepo(
 
     fun retentionDaysMoments(): Flow<Int> =
         flowInt(Keys.RETENTION_DAYS_MOMENTS, default = Defaults.RETENTION_DAYS_MOMENTS)
+    /** Oldest publish or repost time the Moments feeds show; posts before it stay for profiles only. */
+    fun momentsFeedCutoffMs(): Flow<Long> =
+        retentionDaysMoments().map { days ->
+            if (days <= 0) Long.MAX_VALUE else nowMsProvider() - days * 86_400_000L
+        }
     fun retentionDaysFeed(): Flow<Int> =
         flowInt(Keys.RETENTION_DAYS_FEED, default = Defaults.RETENTION_DAYS_FEED)
     fun retentionDaysYoutube(): Flow<Int> =

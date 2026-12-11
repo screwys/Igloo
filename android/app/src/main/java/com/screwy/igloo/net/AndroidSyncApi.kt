@@ -87,7 +87,7 @@ class AndroidSyncApi(
     }
 
     private companion object {
-        const val SYNC_MODEL_VERSION_REQUEST = 3
+        const val SYNC_MODEL_VERSION_REQUEST = 4
         const val FULL_YOUTUBE_METADATA_REQUEST = 1
         const val SYNC_METADATA_REQUEST_TIMEOUT_MS = 60_000L
         const val SYNC_CONNECT_TIMEOUT_MS = 15_000L
