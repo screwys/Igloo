@@ -61,19 +61,9 @@ func NewClient(cookiesDir string, cookieStore CookieStateStore) *Client {
 	}
 }
 
-// FetchTimeline fetches one account's posts, replies and reposts. X keeps them
-// in separate profile timelines, so one gallery-dl run reads all three.
+// FetchTimeline fetches one account's posts, replies and reposts from its
+// combined profile timeline.
 func (c *Client) FetchTimeline(ctx context.Context, handle string, limit int) ([]FeedItem, error) {
-	return c.fetchProfile(ctx, handle, limit, "tweets", "with_replies", "reposts")
-}
-
-// FetchPosts fetches only one account's own posts. X allows several times more
-// requests to that timeline than to the replies and reposts timelines.
-func (c *Client) FetchPosts(ctx context.Context, handle string, limit int) ([]FeedItem, error) {
-	return c.fetchProfile(ctx, handle, limit, "tweets")
-}
-
-func (c *Client) fetchProfile(ctx context.Context, handle string, limit int, timelines ...string) ([]FeedItem, error) {
 	handle = NormalizeHandle(handle)
 	if !ValidHandle(handle) {
 		return nil, fmt.Errorf("invalid X handle: %q", handle)
@@ -81,11 +71,7 @@ func (c *Client) fetchProfile(ctx context.Context, handle string, limit int, tim
 	if limit <= 0 {
 		limit = defaultTimelineLimit
 	}
-	urls := make([]string, 0, len(timelines))
-	for _, timeline := range timelines {
-		urls = append(urls, "https://x.com/"+handle+"/"+timeline)
-	}
-	output, photoTags, err := c.dump(ctx, limit, urls...)
+	output, photoTags, err := c.dump(ctx, limit, "https://x.com/"+handle+"/all")
 	if err != nil {
 		return nil, err
 	}

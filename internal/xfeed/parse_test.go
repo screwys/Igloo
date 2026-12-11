@@ -475,7 +475,7 @@ func TestClientFetchTimelineEnrichesMissingQuoteParentAndRetweetQuote(t *testing
 	runner := func(_ context.Context, args []string, _ string) ([]byte, error) {
 		joined := strings.Join(args, " ")
 		switch {
-		case strings.Contains(joined, "/source_user/with_replies"):
+		case strings.Contains(joined, "/source_user/all"):
 			return []byte(`[
 				[2, {"tweet_id":"1000000000000000200","content":"quoted text","date":"2026-05-09 09:00:00","quote_by":"source_user","quote_id":"1000000000000000100","author":{"name":"quote_author","nick":"Quote Author"},"user":{"name":"source_user","nick":"Source User"},"retweet_id":0}],
 				[2, {"tweet_id":"1000000000000000400","retweet_id":"1000000000000000300","content":"RT @original_author: original quote parent","date":"2026-05-09 11:00:00","author":{"name":"original_author","nick":"Original Author"},"user":{"name":"source_user","nick":"Source User"},"quote_id":0,"reply_id":0}]
@@ -522,7 +522,7 @@ func TestClientFetchTimelineUsesFXTwitterBeforeGalleryDLForMissingQuoteParent(t 
 	runner := func(_ context.Context, args []string, _ string) ([]byte, error) {
 		joined := strings.Join(args, " ")
 		switch {
-		case strings.Contains(joined, "/sample_source/with_replies"):
+		case strings.Contains(joined, "/sample_source/all"):
 			return []byte(`[
 				[2, {"tweet_id":"9000000000000000200","content":"quoted text","date":"2026-05-09 09:00:00","quote_by":"sample_source","quote_id":"9000000000000000100","author":{"name":"sample_quote","nick":"Sample Quote"},"user":{"name":"sample_source","nick":"Sample Source"},"retweet_id":0}]
 			]`), nil
@@ -585,7 +585,7 @@ func TestClientFetchTimelineUsesFXTwitterBeforeGalleryDLForRetweetQuote(t *testi
 	runner := func(_ context.Context, args []string, _ string) ([]byte, error) {
 		joined := strings.Join(args, " ")
 		switch {
-		case strings.Contains(joined, "/sample_source/with_replies"):
+		case strings.Contains(joined, "/sample_source/all"):
 			return []byte(`[
 				[2, {"tweet_id":"9000000000000000400","retweet_id":"9000000000000000300","content":"RT @sample_author: original parent text","author":{"name":"sample_author","nick":"Sample Author"},"user":{"name":"sample_source","nick":"Sample Source"},"quote_id":0,"reply_id":0}]
 			]`), nil
@@ -648,7 +648,7 @@ func TestClientFetchTimelineDefersMissingQuoteParentWhenFXTwitterLacksQuote(t *t
 	runner := func(_ context.Context, args []string, _ string) ([]byte, error) {
 		joined := strings.Join(args, " ")
 		switch {
-		case strings.Contains(joined, "/sample_source/with_replies"):
+		case strings.Contains(joined, "/sample_source/all"):
 			return []byte(`[
 				[2, {"tweet_id":"9000000000000000200","content":"quoted text","date":"2026-05-09 09:00:00","quote_by":"sample_source","quote_id":"9000000000000000100","author":{"name":"sample_quote","nick":"Sample Quote"},"user":{"name":"sample_source","nick":"Sample Source"},"retweet_id":0}]
 			]`), nil
@@ -695,7 +695,7 @@ func TestClientFetchTimelineDefersRetweetQuoteWhenFXTwitterFails(t *testing.T) {
 	runner := func(_ context.Context, args []string, _ string) ([]byte, error) {
 		joined := strings.Join(args, " ")
 		switch {
-		case strings.Contains(joined, "/sample_source/with_replies"):
+		case strings.Contains(joined, "/sample_source/all"):
 			return []byte(`[
 				[2, {"tweet_id":"9000000000000000400","retweet_id":"9000000000000000300","content":"RT @sample_author: original parent text","author":{"name":"sample_author","nick":"Sample Author"},"user":{"name":"sample_source","nick":"Sample Source"},"quote_id":0,"reply_id":0}]
 			]`), nil
@@ -735,7 +735,7 @@ func TestClientFetchTimelineDoesNotDeferPlainRetweetAfterFXTwitter(t *testing.T)
 	runner := func(_ context.Context, args []string, _ string) ([]byte, error) {
 		joined := strings.Join(args, " ")
 		switch {
-		case strings.Contains(joined, "/sample_source/with_replies"):
+		case strings.Contains(joined, "/sample_source/all"):
 			return []byte(`[
 				[2, {"tweet_id":"9000000000000000400","retweet_id":"9000000000000000300","content":"RT @sample_author: original parent text","author":{"name":"sample_author","nick":"Sample Author"},"user":{"name":"sample_source","nick":"Sample Source"},"quote_id":0,"reply_id":0}]
 			]`), nil
