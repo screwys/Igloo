@@ -33,6 +33,7 @@ internal fun ScrubberWithSegments(
     positionMs: Long,
     durationMs: Long,
     segments: List<SponsorBlockSegmentEntity>,
+    chapters: List<VideoChapter>,
     previewSpritePath: String?,
     previewTrackJsonPath: String?,
     onSeekTo: (Long) -> Unit,
@@ -109,6 +110,7 @@ internal fun ScrubberWithSegments(
             SeekPreview(
                 targetMs = scrubberTargetMs(dragFraction, duration),
                 visible = true,
+                chapterTitle = chapterAt(chapters, scrubberTargetMs(dragFraction, duration))?.title,
                 previewSpritePath = previewSpritePath,
                 previewTrackJsonPath = previewTrackJsonPath,
                 modifier =
@@ -158,6 +160,27 @@ internal fun ScrubberWithSegments(
                         .height(3.dp)
                         .align(if (isDragging) Alignment.BottomStart else Alignment.CenterStart)
                         .background(sponsorBlockColorFor(seg.category).copy(alpha = 0.85f))
+            )
+        }
+        chapters.forEach { chapter ->
+            if (chapter.startMs <= 0L || chapter.startMs >= duration) return@forEach
+            Box(
+                modifier =
+                    Modifier.offset(
+                            x =
+                                with(density) {
+                                    trackThumbOffsetPx(
+                                            shownFraction = scrubberFractionForPosition(chapter.startMs, duration),
+                                            barWidthPx = barWidthPx,
+                                            thumbWidthPx = 2.dp.toPx(),
+                                        )
+                                        .toDp()
+                                }
+                        )
+                        .width(2.dp)
+                        .height(3.dp)
+                        .align(if (isDragging) Alignment.BottomStart else Alignment.CenterStart)
+                        .background(Color.Black)
             )
         }
         Box(

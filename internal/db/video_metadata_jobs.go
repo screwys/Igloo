@@ -28,6 +28,7 @@ type VideoMetadataRefreshResult struct {
 	ViewCount    *int64
 	LikeCount    *int64
 	CommentCount *int64
+	Chapters     []model.VideoChapter
 }
 
 func (db *DB) VideoMetadataRefreshPending(videoID string) (bool, error) {
@@ -149,6 +150,9 @@ func (db *DB) CompleteVideoMetadataJob(job VideoMetadataJob, result VideoMetadat
 		}
 		if result.CommentCount != nil {
 			metadata["comment_count"] = *result.CommentCount
+		}
+		if len(result.Chapters) > 0 {
+			metadata["chapters"] = result.Chapters
 		}
 		encoded, err := json.Marshal(metadata)
 		if err != nil {

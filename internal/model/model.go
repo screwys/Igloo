@@ -296,6 +296,14 @@ type VideoMetadata struct {
 	LiveStatus     string             `json:"live_status,omitempty"`
 	Coauthors      []InstagramAccount `json:"coauthors"`
 	TaggedUsers    []InstagramAccount `json:"tagged_users"`
+	Chapters       []VideoChapter     `json:"chapters,omitempty"`
+}
+
+// VideoChapter is one entry of yt-dlp's chapters list, in seconds.
+type VideoChapter struct {
+	StartTime float64 `json:"start_time"`
+	EndTime   float64 `json:"end_time"`
+	Title     string  `json:"title"`
 }
 
 // InstagramAccount is the compact account shape gallery-dl emits for
@@ -441,7 +449,7 @@ func StripVideoMetadata(raw map[string]any) map[string]any {
 		"live_status",
 		"duration", "width", "height", "vcodec",
 		"view_count", "view_count_label", "like_count", "like_count_label", "comment_count", "webpage_url", "upload_date", "slides",
-		"coauthors", "tagged_users",
+		"coauthors", "tagged_users", "chapters",
 	}
 	stripped := make(map[string]any, len(keep))
 	for _, k := range keep {

@@ -76,6 +76,7 @@ fun PlayerOverlay(
     onPreviousVideo: (() -> Unit)?,
     onNextVideo: (() -> Unit)?,
     segments: List<SponsorBlockSegmentEntity>,
+    chapters: List<VideoChapter> = emptyList(),
     showSubtitles: Boolean,
     onToggleSubtitles: (() -> Unit)?,
     isFullscreen: Boolean,
@@ -232,6 +233,7 @@ fun PlayerOverlay(
                     positionMs = if (live && isPlaying && liveOffsetMs <= 10_000 && !isScrubbing) durationMs else positionMs,
                     durationMs = durationMs,
                     segments = segments,
+                    chapters = chapters,
                     previewSpritePath = previewSpritePath,
                     previewTrackJsonPath = previewTrackJsonPath,
                     onSeekTo = { target ->

@@ -60,6 +60,7 @@ internal fun PlayerSurface(
     onPreviousVideo: (() -> Unit)?,
     onNextVideo: (() -> Unit)?,
     segments: List<SponsorBlockSegmentEntity>,
+    chapters: List<VideoChapter> = emptyList(),
     showSubtitles: Boolean,
     onToggleSubtitles: (() -> Unit)?,
     onToggleFullscreen: () -> Unit,
@@ -150,6 +151,7 @@ internal fun PlayerSurface(
             onPreviousVideo = onPreviousVideo,
             onNextVideo = onNextVideo,
             segments = segments,
+            chapters = chapters,
             showSubtitles = showSubtitles,
             onToggleSubtitles = onToggleSubtitles,
             isFullscreen = fullscreen,
@@ -187,6 +189,7 @@ internal fun PlayerSurface(
             SeekPreview(
                 targetMs = targetMs,
                 visible = true,
+                chapterTitle = chapterAt(chapters, targetMs)?.title,
                 previewSpritePath = previewSpritePath,
                 previewTrackJsonPath = previewTrackJsonPath,
                 modifier = Modifier.align(Alignment.Center),

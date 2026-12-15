@@ -37,6 +37,9 @@ templ PlayerPage(p PageProps, video model.Video, comments []model.Comment, moreF
 			if len(taggedAccounts) > 0 {
 				data-tagged-accounts={ toJSONAttr(taggedAccounts) }
 			}
+			if video.Metadata != nil && len(video.Metadata.Chapters) > 0 {
+				data-chapters={ toJSONAttr(video.Metadata.Chapters) }
+			}
 		>
 			<section class="player-main">
 				<div class="player-wrapper" style="background:#000; border-radius:12px; overflow:hidden;">

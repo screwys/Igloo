@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -36,6 +38,7 @@ import kotlinx.serialization.json.Json
 fun SeekPreview(
     targetMs: Long,
     visible: Boolean,
+    chapterTitle: String? = null,
     previewSpritePath: String? = null,
     previewTrackJsonPath: String? = null,
     modifier: Modifier = Modifier,
@@ -86,6 +89,16 @@ fun SeekPreview(
                         dstSize = IntSize(size.width.toInt(), size.height.toInt()),
                     )
                 }
+            }
+            if (!chapterTitle.isNullOrBlank()) {
+                Text(
+                    text = chapterTitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = width),
+                )
             }
             Text(
                 text = formatDuration(targetMs),

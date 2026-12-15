@@ -2,6 +2,7 @@ import { apiFetch, showToast, copyText, escapeHtml, askConfirm, formatRelative, 
 import { openBookmarkMenu, closeBookmarkMenu, isBookmarkMenuOpen } from '../bookmark-menu.js'
 import { initSponsorBlock } from './sponsorblock.js'
 import { initPreviewHover } from './preview.js'
+import { initChapters, readChapters } from './chapters.js'
 import { initProgress } from './progress.js'
 import { initCinemaView } from './cinema.js'
 import { bindFullscreenTransition } from '../fullscreen.js'
@@ -1004,7 +1005,9 @@ if (root && video) {
     initSubtitles(video, root)
     // Module inits
     initSponsorBlock(video, root)
-    initPreviewHover(video, videoId, playerWrapper)
+    const chapters = readChapters(root)
+    initChapters(video, chapters)
+    initPreviewHover(video, videoId, playerWrapper, chapters)
     const progress = initProgress(video, videoId, root)
     const autoplay = channelPlatform === 'youtube' || new URLSearchParams(window.location.search).get('autoplay') === '1'
     if (root.dataset.streamManifest) initStreaming(video, root, autoplay, progress && progress.resumePosition)

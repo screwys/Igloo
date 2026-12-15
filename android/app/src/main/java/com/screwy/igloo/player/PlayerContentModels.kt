@@ -5,6 +5,8 @@ import com.screwy.igloo.ui.component.compactCount
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -27,6 +29,30 @@ internal fun parseVideoMetadataCounts(metadataJson: String?): VideoMetadataCount
         likeCountLabel = obj["like_count"]?.jsonPrimitive?.longOrNull?.let(::compactCount),
     )
 }
+
+data class VideoChapter(val startMs: Long, val endMs: Long, val title: String)
+
+internal fun parseVideoChapters(metadataJson: String?): List<VideoChapter> {
+    if (metadataJson.isNullOrBlank()) return emptyList()
+    val chapters = runCatching {
+        Json.parseToJsonElement(metadataJson).jsonObject["chapters"]?.jsonArray
+    }.getOrNull() ?: return emptyList()
+    return chapters.mapNotNull { element ->
+        val obj = runCatching { element.jsonObject }.getOrNull() ?: return@mapNotNull null
+        val start = obj["start_time"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+        val end = obj["end_time"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+        if (end <= start) return@mapNotNull null
+        VideoChapter(
+            startMs = (start * 1000.0).toLong(),
+            endMs = (end * 1000.0).toLong(),
+            title = obj["title"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        )
+    }.sortedBy { it.startMs }
+}
+
+internal fun chapterAt(chapters: List<VideoChapter>, positionMs: Long): VideoChapter? =
+    chapters.firstOrNull { positionMs >= it.startMs && positionMs < it.endMs }
+        ?: chapters.lastOrNull()?.takeIf { positionMs >= it.startMs && positionMs <= it.endMs }
 
 internal fun commentInitial(name: String?): String {
     val trimmed = name?.trim().orEmpty()

@@ -1,3 +1,5 @@
+import { findChapterAtTime } from './chapters.js'
+
 function formatClock(seconds) {
   const total = Math.max(0, Math.floor(Number(seconds) || 0))
   const h = Math.floor(total / 3600)
@@ -43,12 +45,13 @@ export function findPreviewSegmentAtTime(segments, timeSeconds) {
   })[0] || null
 }
 
-export function initPreviewHover(video, videoId, playerWrapper) {
+export function initPreviewHover(video, videoId, playerWrapper, chapters) {
   if (!playerWrapper || !videoId) return
 
   let previewOverlay = null
   let previewFrame = null
   let previewImg = null
+  let previewChapterEl = null
   let previewSegmentEl = null
   let previewTimeEl = null
   let previewCues = []
@@ -64,6 +67,10 @@ export function initPreviewHover(video, videoId, playerWrapper) {
     previewFrame = document.createElement('div')
     previewFrame.className = 'dashboard-preview-overlay-frame'
     previewOverlay.appendChild(previewFrame)
+
+    previewChapterEl = document.createElement('div')
+    previewChapterEl.className = 'dashboard-preview-overlay-segment hidden'
+    previewOverlay.appendChild(previewChapterEl)
 
     previewSegmentEl = document.createElement('div')
     previewSegmentEl.className = 'dashboard-preview-overlay-segment hidden'
@@ -88,9 +95,12 @@ export function initPreviewHover(video, videoId, playerWrapper) {
 
   function setOverlay(cue, previewTime, clientX) {
     ensureOverlay()
-    if (!previewOverlay || !previewFrame || !previewSegmentEl || !previewTimeEl) return
+    if (!previewOverlay || !previewFrame || !previewChapterEl || !previewSegmentEl || !previewTimeEl) return
     previewOverlay.classList.remove('hidden')
     previewTimeEl.textContent = formatClock(previewTime)
+    const chapter = findChapterAtTime(chapters, previewTime)
+    previewChapterEl.textContent = chapter ? chapter.title : ''
+    previewChapterEl.classList.toggle('hidden', !previewChapterEl.textContent)
     const previewSegment = findPreviewSegmentAtTime(timeRange.sponsorBlockPreviewSegments, previewTime)
     previewSegmentEl.textContent = previewSegment ? String(previewSegment.label || '') : ''
     previewSegmentEl.classList.toggle('hidden', !previewSegmentEl.textContent)

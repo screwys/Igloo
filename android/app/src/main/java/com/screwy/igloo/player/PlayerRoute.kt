@@ -402,6 +402,7 @@ private fun PlayerContent(
     }
     val metadataCounts =
         remember(video?.metadataJson) { parseVideoMetadataCounts(video?.metadataJson) }
+    val chapters = remember(video?.metadataJson) { parseVideoChapters(video?.metadataJson) }
     val sponsorBlockModes =
         remember(
             sbSponsor,
@@ -638,6 +639,7 @@ private fun PlayerContent(
                     onPreviousVideo = onPreviousVideo,
                     onNextVideo = onNextVideo,
                     segments = sponsorBlockPlayback.visibleSegments,
+                    chapters = chapters,
                     showSubtitles = showSubtitles,
                     onToggleSubtitles = { showSubtitles = !showSubtitles },
                     onToggleFullscreen = { exitFullscreen() },
@@ -690,6 +692,7 @@ private fun PlayerContent(
                     onPreviousVideo = onPreviousVideo,
                     onNextVideo = onNextVideo,
                     segments = sponsorBlockPlayback.visibleSegments,
+                    chapters = chapters,
                     showSubtitles = showSubtitles,
                     onToggleSubtitles = { showSubtitles = !showSubtitles },
                     onToggleFullscreen = { enterFullscreen() },

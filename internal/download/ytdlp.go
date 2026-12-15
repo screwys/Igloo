@@ -765,6 +765,16 @@ func videoMetadataRefreshResult(info *ytdlp.ExtractedInfo) db.VideoMetadataRefre
 		value := int64(*info.CommentCount)
 		result.CommentCount = &value
 	}
+	for _, c := range info.Chapters {
+		if c == nil || c.StartTime == nil || c.EndTime == nil || *c.EndTime <= *c.StartTime {
+			continue
+		}
+		chapter := model.VideoChapter{StartTime: *c.StartTime, EndTime: *c.EndTime}
+		if c.Title != nil {
+			chapter.Title = *c.Title
+		}
+		result.Chapters = append(result.Chapters, chapter)
+	}
 	var out []db.CommentInput
 	for _, c := range info.Comments {
 		if c == nil {

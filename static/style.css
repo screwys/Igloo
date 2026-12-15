@@ -4946,6 +4946,9 @@ html.mini-player-moving * {
     line-height: 1;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
     white-space: nowrap;
+    max-width: 22rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .dashboard-preview-overlay-segment.hidden {
