@@ -14,7 +14,7 @@ templ LoginPage(p PageProps, csrfToken string, errorMsg string, next string) {
 		<body>
 			<div class="card">
 				<div class="auth-brand">
-					<img class="auth-logo" src={ p.StaticV("favicon.svg") } alt="" aria-hidden="true"/>
+					<img class="auth-logo" src={ p.StaticV("icon.svg") } alt="" aria-hidden="true"/>
 					<h1>{ L(p, "app_name", "Igloo") }</h1>
 				</div>
 				<p>{ L(p, "login_subtitle", "Sign in to access the desktop dashboard.") }</p>
@@ -52,7 +52,7 @@ templ SetupPage(p PageProps, csrfToken string, errorMsg string, platforms []Plat
 		</head>
 		<body>
 			<div class="card">
-				<img class="auth-logo" src={ p.StaticV("favicon.svg") } alt="" aria-hidden="true"/>
+				<img class="auth-logo" src={ p.StaticV("icon.svg") } alt="" aria-hidden="true"/>
 				<h1>{ L(p, "setup_title", "Create First Admin") }</h1>
 				<p>{ L(p, "setup_subtitle", "Create the admin account for this Igloo instance.") }</p>
 				<form method="POST" action="/setup">

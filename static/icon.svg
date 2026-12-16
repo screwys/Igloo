@@ -1,0 +1,27 @@
+<svg viewBox="21 19 66 66" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Igloo">
+  <title>Igloo</title>
+  <defs>
+    <clipPath id="igloo-dome"><path d="M21.6 84V62C21.6 38 36.0 20 54 20S86.4 38 86.4 62V84Z"/></clipPath>
+    <mask id="igloo-door" maskUnits="userSpaceOnUse" x="0" y="0" width="108" height="108">
+      <rect width="108" height="108" fill="#fff"/>
+      <path d="M48.15 84V71a5.85 5.85 0 0 1 11.7 0V84Z" fill="#000" stroke="#000" stroke-width="5.6" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <g clip-path="url(#igloo-dome)" mask="url(#igloo-door)">
+    <rect x="18.0" y="16" width="33.75" height="18" rx="2.5" fill="#a883e6"/>
+    <rect x="54.45" y="16" width="35.55" height="18" rx="2.5" fill="#ab83e4"/>
+    <rect x="18.0" y="37" width="19.35" height="14" rx="2.5" fill="#b383e0"/>
+    <rect x="40.05" y="37" width="27.9" height="14" rx="2.5" fill="#a883e6"/>
+    <rect x="70.65" y="37" width="19.35" height="14" rx="2.5" fill="#b383e0"/>
+    <rect x="18.0" y="54" width="23.4" height="14" rx="2.5" fill="#c783d6"/>
+    <rect x="44.1" y="54" width="19.8" height="14" rx="2.5" fill="#d184c9"/>
+    <rect x="66.6" y="54" width="23.4" height="14" rx="2.5" fill="#c783d6"/>
+    <rect x="18.0" y="71" width="27.45" height="13" rx="2.5" fill="#e986b0"/>
+    <rect x="62.55" y="71" width="27.45" height="13" rx="2.5" fill="#f287a1"/>
+  </g>
+  <path d="M50.5 39.5L59.5 44 50.5 48.5Z" fill="#f4f6fb" stroke="#f4f6fb" stroke-width="1.2" stroke-linejoin="round"/>
+  <circle cx="27" cy="58" r="1.9" fill="#f4f6fb"/>
+  <path d="M23.5 65.5L29 60 32.5 63.5 35 61 39.5 65.5Z" fill="#f4f6fb" stroke="#f4f6fb" stroke-width="0.8" stroke-linejoin="round"/>
+  <path d="M58 26.5H69M58 30.5H65" fill="none" stroke="#f4f6fb" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M74.5 82C69 78.6 69 73 72.2 73C73.5 73 74.5 74 74.5 75.2C74.5 74 75.5 73 76.8 73C80 73 80 78.6 74.5 82Z" fill="#f4f6fb"/>
+</svg>

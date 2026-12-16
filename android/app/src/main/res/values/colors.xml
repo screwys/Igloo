@@ -5,8 +5,4 @@
     <color name="bg_tertiary">#0D0C0C</color>
     <color name="text_primary">#CAD3F5</color>
     <color name="accent_red">#EB7072</color>
-
-    <!-- Launcher-icon palette (aligns with ic_launcher_background) -->
-    <color name="ic_launcher_mark_dark">#1B2232</color>
-    <color name="ic_launcher_mark_accent">#F287A1</color>
 </resources>
