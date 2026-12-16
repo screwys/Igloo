@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.24
 
-ARG GO_VERSION=1.26.11
+ARG GO_VERSION=1.26.12
 
 FROM docker.io/library/golang:${GO_VERSION}-trixie AS build
 
