@@ -148,7 +148,12 @@ func runServer(externalStop <-chan struct{}, ready chan<- struct{}, serviceMode 
 			if !workers.ShutdownTimeout(3 * time.Second) {
 				slog.Warn("worker shutdown timed out; continuing server shutdown")
 			}
-			_ = srv.Shutdown(context.Background())
+			// Live chats and paused videos can hold requests open past the service stop timeout.
+			httpCtx, cancelHTTP := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancelHTTP()
+			if srv.Shutdown(httpCtx) != nil {
+				_ = srv.Close()
+			}
 		})
 	}
 	defer shutdown()

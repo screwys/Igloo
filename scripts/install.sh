@@ -476,6 +476,8 @@ ExecStart=$REPO_DIR/bin/igloo
 
 Restart=on-failure
 RestartSec=5
+# Igloo stops its own PostgreSQL after its workers finish.
+KillMode=mixed
 TimeoutStopSec=60
 
 [Install]
