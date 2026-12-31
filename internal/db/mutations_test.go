@@ -49,7 +49,7 @@ func TestLikeMutationRequeuesPrunedDirectAndQuoteAssets(t *testing.T) {
 	}
 	claimed, err := d.ClaimContentAssetDownloadBatch(LeaseOptions{
 		Owner: "x-worker", NowMs: 2001, LeaseMs: time.Minute.Milliseconds(), Limit: 10,
-	}, true, DownloadLaneCurrent)
+	}, true, ContentAssetOther, DownloadLaneCurrent)
 	if err != nil || len(claimed) != 2 {
 		t.Fatalf("claimed = %+v, err = %v; want direct and quote", claimed, err)
 	}

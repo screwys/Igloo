@@ -41,6 +41,7 @@ type Manager struct {
 	cancel                    context.CancelFunc
 	wg                        sync.WaitGroup
 	mediaKick                 chan struct{} // buffered(1): coalescing durable media wake-up
+	imageKick                 chan struct{} // buffered(1): coalescing content image wake-up
 	tempDownloadKick          chan struct{} // buffered(1): durable user-download wake-up
 	tempDownloadMu            sync.Mutex
 	tempDownloadActive        *tempDownloadAttempt
@@ -172,6 +173,7 @@ func NewManager(database *db.DB, cfg *config.Config) *Manager {
 		ctx:                       ctx,
 		cancel:                    cancel,
 		mediaKick:                 make(chan struct{}, 1),
+		imageKick:                 make(chan struct{}, 1),
 		tempDownloadKick:          make(chan struct{}, 1),
 		discoveryKick:             make(chan struct{}, 1),
 		profileKick:               make(chan struct{}, 1),
@@ -235,6 +237,7 @@ func (m *Manager) StartAll() {
 	m.launch(xIngestWorkerName, m.runXIngestLoop)
 	m.launch("x_status_enrichment", m.runXStatusEnrichmentLoop)
 	m.launch("media", m.runMediaWorkLoop)
+	m.launch("images", m.runImageWorkLoop)
 	m.launch("temp_download", m.runTempDownloadLoop)
 	m.launch("profile_refresh", m.runProfileJobLoop)
 	m.launch("video_metadata", m.runVideoMetadataLoop)
@@ -287,6 +290,10 @@ func (m *Manager) ShutdownTimeout(timeout time.Duration) bool {
 func (m *Manager) KickMediaWork() {
 	select {
 	case m.mediaKick <- struct{}{}:
+	default:
+	}
+	select {
+	case m.imageKick <- struct{}{}:
 	default:
 	}
 }

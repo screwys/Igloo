@@ -1315,7 +1315,7 @@ func TestCookieChangeRequeuesAuthFailedXContent(t *testing.T) {
 	}
 	claimed, err := srv.db.ClaimContentAssetDownloadBatch(db.LeaseOptions{
 		Owner: "sample-worker", NowMs: 1001, LeaseMs: time.Minute.Milliseconds(), Limit: 1,
-	}, true, db.DownloadLaneBackfill)
+	}, true, db.ContentAssetOther, db.DownloadLaneBackfill)
 	if err != nil || len(claimed) != 1 {
 		t.Fatalf("claim = %+v, err = %v", claimed, err)
 	}

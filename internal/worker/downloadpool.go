@@ -91,7 +91,7 @@ func (m *Manager) runMediaWorkLoop(ctx context.Context) {
 		}
 		eligiblePlatforms, backoffDelay := m.downloadSchedulingState(now)
 		includeTweets := m.cfg == nil || m.cfg.PlatformEnabled("twitter")
-		delay := m.nextMediaWorkDelay(now, eligiblePlatforms, includeTweets)
+		delay := m.nextMediaWorkDelay(now, eligiblePlatforms, includeTweets, db.ContentAssetOther)
 		if backoffDelay > 0 && backoffDelay < delay {
 			delay = backoffDelay
 		}
@@ -102,6 +102,40 @@ func (m *Manager) runMediaWorkLoop(ctx context.Context) {
 			delay = mediaNoWorkPollFloor
 		}
 		resetMediaTimer(timer, delay)
+	}
+}
+
+// runImageWorkLoop fetches content images beside the media loop, which one video
+// can occupy for many minutes. Backfill keeps the media loop's pacing.
+func (m *Manager) runImageWorkLoop(ctx context.Context) {
+	timer := time.NewTimer(0)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-m.imageKick:
+		case <-timer.C:
+		}
+		if m.IsStopRequested() {
+			resetMediaTimer(timer, time.Hour)
+			continue
+		}
+		now := time.Now()
+		if delay := m.externalRetryDelay(now); delay > 0 {
+			resetMediaTimer(timer, delay)
+			continue
+		}
+		if m.processContentAssetBatch(ctx, db.ContentAssetImages, db.DownloadLaneCurrent) {
+			resetMediaTimer(timer, mediaWorkedDelay(false))
+			continue
+		}
+		if m.processContentAssetBatch(ctx, db.ContentAssetImages, db.DownloadLaneBackfill) {
+			resetMediaTimer(timer, mediaWorkedDelay(true))
+			continue
+		}
+		includeTweets := m.cfg == nil || m.cfg.PlatformEnabled("twitter")
+		resetMediaTimer(timer, max(m.nextMediaWorkDelay(now, nil, includeTweets, db.ContentAssetImages), mediaNoWorkPollFloor))
 	}
 }
 
@@ -117,7 +151,7 @@ func (m *Manager) processNextMediaWork(ctx context.Context, now time.Time) (work
 		worked := false
 		switch workClass {
 		case mediaWorkAssetCurrent:
-			worked = m.processContentAssetBatch(ctx, db.DownloadLaneCurrent)
+			worked = m.processContentAssetBatch(ctx, db.ContentAssetOther, db.DownloadLaneCurrent)
 		case mediaWorkVideoCurrent:
 			worked = m.processDownloadBatch(ctx, db.DownloadLaneCurrent)
 		}
@@ -138,7 +172,7 @@ func (m *Manager) processNextMediaWork(ctx context.Context, now time.Time) (work
 		worked := false
 		switch workClass {
 		case mediaWorkAssetBackfill:
-			worked = m.processContentAssetBatch(ctx, db.DownloadLaneBackfill)
+			worked = m.processContentAssetBatch(ctx, db.ContentAssetOther, db.DownloadLaneBackfill)
 		case mediaWorkVideoBackfill:
 			worked = m.processDownloadBatch(ctx, db.DownloadLaneBackfill)
 		}
@@ -158,11 +192,11 @@ func mediaWorkedDelay(backfill bool) time.Duration {
 	return mediaWorkPollDelay
 }
 
-func (m *Manager) nextMediaWorkDelay(now time.Time, eligiblePlatforms []string, includeTweets bool) time.Duration {
+func (m *Manager) nextMediaWorkDelay(now time.Time, eligiblePlatforms []string, includeTweets bool, class db.ContentAssetClass) time.Duration {
 	delay := time.Minute
 	found := false
 	for _, lane := range []db.DownloadLane{db.DownloadLaneCurrent, db.DownloadLaneBackfill} {
-		laneDelay, err := m.db.NextMediaWorkDelay(now.UnixMilli(), eligiblePlatforms, includeTweets, lane)
+		laneDelay, err := m.db.NextMediaWorkDelay(now.UnixMilli(), eligiblePlatforms, includeTweets, class, lane)
 		if err != nil {
 			log.Printf("[media] next %s due: %v", lane, err)
 			continue

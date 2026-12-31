@@ -8,9 +8,9 @@ import (
 )
 
 // NextMediaWorkDelay returns the next due time across durable content assets
-// and video work for the currently eligible download platforms. Enqueue
+// of one class and video work for the currently eligible download platforms. Enqueue
 // signals may wake the executor sooner.
-func (db *DB) NextMediaWorkDelay(nowMs int64, downloadPlatforms []string, includeTweets bool, lane DownloadLane) (time.Duration, error) {
+func (db *DB) NextMediaWorkDelay(nowMs int64, downloadPlatforms []string, includeTweets bool, class ContentAssetClass, lane DownloadLane) (time.Duration, error) {
 	if !lane.valid() {
 		return 0, fmt.Errorf("invalid media work lane %q", lane)
 	}
@@ -25,6 +25,7 @@ func (db *DB) NextMediaWorkDelay(nowMs int64, downloadPlatforms []string, includ
 			WHERE desired.job_state IN ('queued', 'downloading')
 			  AND desired.job_state = 'queued'
 			  AND desired.download_lane = ?
+			  AND ` + contentAssetClassSQL + `
 			  AND (desired.source_url != '' OR desired.object_key ILIKE 'derived:video-thumbnail:%' COLLATE "C" ESCAPE '')
 			  AND ` + contentAssetDependencyReadySQL + `
 			  AND EXISTS (
@@ -39,6 +40,7 @@ func (db *DB) NextMediaWorkDelay(nowMs int64, downloadPlatforms []string, includ
 			FROM media_objects desired
 			WHERE desired.job_state = 'downloading'
 			  AND desired.download_lane = ?
+			  AND ` + contentAssetClassSQL + `
 			  AND (desired.source_url != '' OR desired.object_key ILIKE 'derived:video-thumbnail:%' COLLATE "C" ESCAPE '')
 			  AND ` + contentAssetDependencyReadySQL + `
 			  AND EXISTS (
@@ -54,8 +56,8 @@ func (db *DB) NextMediaWorkDelay(nowMs int64, downloadPlatforms []string, includ
 			UNION ALL
 			SELECT due_ms FROM next_leased_content`
 	args := []any{
-		nowMs, lane, videoThumbnailObjectKeyPrefix + "%", len(videoThumbnailObjectKeyPrefix) + 1, includeTweets,
-		lane, videoThumbnailObjectKeyPrefix + "%", len(videoThumbnailObjectKeyPrefix) + 1, includeTweets,
+		nowMs, lane, class, videoThumbnailObjectKeyPrefix + "%", len(videoThumbnailObjectKeyPrefix) + 1, includeTweets,
+		lane, class, videoThumbnailObjectKeyPrefix + "%", len(videoThumbnailObjectKeyPrefix) + 1, includeTweets,
 	}
 	if len(downloadPlatforms) > 0 {
 		query += `

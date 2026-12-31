@@ -688,7 +688,7 @@ func TestUnfollowStopsWorkAndCollectsUnownedYouTubeVideo(t *testing.T) {
 	if got := testRowCount(t, d, `SELECT COUNT(*) FROM videos WHERE video_id = $1`, video); got != 0 {
 		t.Fatal("unfollow retained unowned canonical video")
 	}
-	if delay, err := d.NextMediaWorkDelay(time.Now().UnixMilli(), []string{"youtube"}, false, DownloadLaneCurrent); err != nil || delay != 5*time.Minute {
+	if delay, err := d.NextMediaWorkDelay(time.Now().UnixMilli(), []string{"youtube"}, false, ContentAssetOther, DownloadLaneCurrent); err != nil || delay != 5*time.Minute {
 		t.Fatalf("unfollowed work delay=%v err=%v", delay, err)
 	}
 	if _, ok, err := d.ClaimDownloadWork("worker", DownloadLaneCurrent, "youtube", time.Now().UnixMilli(), time.Minute); err != nil || ok {
@@ -802,14 +802,14 @@ func TestNextMediaWorkDelayIncludesDownloadLeases(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	delay, err := d.NextMediaWorkDelay(1000, []string{"youtube"}, true, DownloadLaneBackfill)
+	delay, err := d.NextMediaWorkDelay(1000, []string{"youtube"}, true, ContentAssetOther, DownloadLaneBackfill)
 	if err != nil || delay != 0 {
 		t.Fatalf("pending delay = %v, %v", delay, err)
 	}
 	if _, ok, err := d.ClaimDownloadWork("worker-a", DownloadLaneBackfill, "youtube", 1000, 500*time.Millisecond); err != nil || !ok {
 		t.Fatalf("claim ok=%v err=%v", ok, err)
 	}
-	delay, err = d.NextMediaWorkDelay(1100, []string{"youtube"}, true, DownloadLaneBackfill)
+	delay, err = d.NextMediaWorkDelay(1100, []string{"youtube"}, true, ContentAssetOther, DownloadLaneBackfill)
 	if err != nil || delay != 400*time.Millisecond {
 		t.Fatalf("leased delay = %v, %v", delay, err)
 	}

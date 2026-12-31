@@ -21,7 +21,7 @@ const (
 	feedMediaRetryFloor    = 30 * time.Second
 )
 
-func (m *Manager) processContentAssetBatch(ctx context.Context, lane db.DownloadLane) bool {
+func (m *Manager) processContentAssetBatch(ctx context.Context, class db.ContentAssetClass, lane db.DownloadLane) bool {
 	if m == nil || m.db == nil || m.cfg == nil || m.downloader == nil || ctx.Err() != nil {
 		return false
 	}
@@ -29,7 +29,7 @@ func (m *Manager) processContentAssetBatch(ctx context.Context, lane db.Download
 	includeTweets := m.cfg.PlatformEnabled("twitter")
 	assets, err := m.db.ClaimContentAssetDownloadBatch(db.LeaseOptions{
 		Owner: owner, LeaseMs: feedMediaLeaseDuration.Milliseconds(), Limit: feedMediaBatchSize,
-	}, includeTweets, lane)
+	}, includeTweets, class, lane)
 	if err != nil {
 		log.Printf("[feedmedia] ClaimContentAssetDownloadBatch: %v", err)
 		return false

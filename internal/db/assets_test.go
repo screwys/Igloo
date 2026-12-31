@@ -354,7 +354,7 @@ func TestXSourceObservationPreservesSuccessfulCapture(t *testing.T) {
 	}
 	claimed, err := d.ClaimContentAssetDownloadBatch(LeaseOptions{
 		Owner: "sample-worker", NowMs: 2001, LeaseMs: time.Minute.Milliseconds(), Limit: 1,
-	}, true, DownloadLaneBackfill)
+	}, true, ContentAssetOther, DownloadLaneBackfill)
 	if err != nil {
 		t.Fatal(err)
 	}

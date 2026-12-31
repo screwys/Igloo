@@ -35,7 +35,7 @@ func TestClaimContentAssetsLeavesProfileIdentityOutsideQueue(t *testing.T) {
 	}
 	claimed, err := d.ClaimContentAssetDownloadBatch(LeaseOptions{
 		Owner: "x-worker", NowMs: now + 1, LeaseMs: 1000, Limit: 10,
-	}, true, DownloadLaneBackfill)
+	}, true, ContentAssetOther, DownloadLaneBackfill)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestContentAssetQueueExcludesTweetsWhenXIsDisabled(t *testing.T) {
 
 	claimed, err := d.ClaimContentAssetDownloadBatch(LeaseOptions{
 		Owner: "content-worker", NowMs: now + 1, LeaseMs: 1000, Limit: 10,
-	}, false, DownloadLaneCurrent)
+	}, false, ContentAssetOther, DownloadLaneCurrent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,12 +83,30 @@ func TestContentAssetQueueExcludesTweetsWhenXIsDisabled(t *testing.T) {
 	if err := d.ExecRaw(`DELETE FROM assets WHERE owner_kind = 'comment_author'`); err != nil {
 		t.Fatal(err)
 	}
-	delay, err := d.NextMediaWorkDelay(now+2, nil, false, DownloadLaneCurrent)
+	delay, err := d.NextMediaWorkDelay(now+2, nil, false, ContentAssetOther, DownloadLaneCurrent)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if delay != 5*time.Minute {
 		t.Fatalf("next delay with only excluded X work = %s, want idle delay", delay)
+	}
+}
+
+func TestContentAssetClassesClaimSeparateWork(t *testing.T) {
+	d := openFreshTestDB(t)
+	classes := map[string]ContentAssetClass{"post_thumbnail": ContentAssetImages, "post_media": ContentAssetOther}
+	for kind := range classes {
+		upsertAssetForTest(t, d, Asset{
+			AssetID:   BuildAssetID("twitter", "tweet", "sample_post", kind, 0),
+			AssetKind: kind, OwnerKind: "tweet", OwnerID: "sample_post", ContentType: "image/jpeg",
+			SourceURL: "https://example.test/" + kind + ".jpg", State: AssetStateQueued, DownloadLane: DownloadLaneCurrent,
+		}, 1000)
+	}
+	for kind, class := range classes {
+		claimed, err := d.ClaimContentAssetDownloadBatch(LeaseOptions{Owner: "worker", NowMs: 2000, LeaseMs: 1000, Limit: 2}, true, class, DownloadLaneCurrent)
+		if err != nil || len(claimed) != 1 || claimed[0].AssetKind != kind {
+			t.Fatalf("class %d claim = %+v, %v; want only %s", class, claimed, err, kind)
+		}
 	}
 }
 
@@ -110,13 +128,13 @@ func TestContentAssetQueueIncludesVideoSubtitles(t *testing.T) {
 	}
 	upsertAssetForTest(t, d, asset, now)
 
-	delay, err := d.NextMediaWorkDelay(now+1, nil, false, DownloadLaneCurrent)
+	delay, err := d.NextMediaWorkDelay(now+1, nil, false, ContentAssetOther, DownloadLaneCurrent)
 	if err != nil || delay != 0 {
 		t.Fatalf("subtitle delay = %v, %v", delay, err)
 	}
 	claimed, err := d.ClaimContentAssetDownloadBatch(LeaseOptions{
 		Owner: "subtitle-worker", NowMs: now + 1, LeaseMs: 1000, Limit: 1,
-	}, false, DownloadLaneCurrent)
+	}, false, ContentAssetOther, DownloadLaneCurrent)
 	if err != nil || len(claimed) != 1 || claimed[0].AssetID != asset.AssetID || claimed[0].IsAuto == nil {
 		t.Fatalf("subtitle claim = %+v, %v", claimed, err)
 	}
@@ -162,13 +180,13 @@ func TestRepairBookmarkVideoThumbnailsQueuesSourceLessDerivedWork(t *testing.T) 
 		thumbnail.ObjectKey != VideoThumbnailObjectKey(media.ObjectID) || thumbnail.SourceURL != "" {
 		t.Fatalf("repaired thumbnail = %+v", thumbnail)
 	}
-	delay, err := d.NextMediaWorkDelay(time.Now().UnixMilli(), nil, true, DownloadLaneCurrent)
+	delay, err := d.NextMediaWorkDelay(time.Now().UnixMilli(), nil, true, ContentAssetImages, DownloadLaneCurrent)
 	if err != nil || delay != 0 {
 		t.Fatalf("derived thumbnail work delay = %v, %v", delay, err)
 	}
 	claimed, err := d.ClaimContentAssetDownloadBatch(LeaseOptions{
 		Owner: "thumbnail-worker", NowMs: time.Now().UnixMilli() + 1, LeaseMs: 1000, Limit: 1,
-	}, true, DownloadLaneCurrent)
+	}, true, ContentAssetImages, DownloadLaneCurrent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,11 +210,11 @@ func TestNextMediaWorkDelayIsolatesDurableLanes(t *testing.T) {
 			SourceURL: "https://example.test/backfill.jpg", State: AssetStateQueued,
 			DownloadLane: DownloadLaneBackfill,
 		}, 1000)
-		current, err := d.NextMediaWorkDelay(1000, nil, true, DownloadLaneCurrent)
+		current, err := d.NextMediaWorkDelay(1000, nil, true, ContentAssetOther, DownloadLaneCurrent)
 		if err != nil || current != 4*time.Second {
 			t.Fatalf("current delay = %v, %v", current, err)
 		}
-		backfill, err := d.NextMediaWorkDelay(1000, nil, true, DownloadLaneBackfill)
+		backfill, err := d.NextMediaWorkDelay(1000, nil, true, ContentAssetOther, DownloadLaneBackfill)
 		if err != nil || backfill != 0 {
 			t.Fatalf("backfill delay = %v, %v", backfill, err)
 		}
@@ -215,11 +233,11 @@ func TestNextMediaWorkDelayIsolatesDurableLanes(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		current, err := d.NextMediaWorkDelay(1000, []string{"youtube"}, false, DownloadLaneCurrent)
+		current, err := d.NextMediaWorkDelay(1000, []string{"youtube"}, false, ContentAssetOther, DownloadLaneCurrent)
 		if err != nil || current != 5*time.Minute {
 			t.Fatalf("current delay = %v, %v", current, err)
 		}
-		backfill, err := d.NextMediaWorkDelay(1000, []string{"youtube"}, false, DownloadLaneBackfill)
+		backfill, err := d.NextMediaWorkDelay(1000, []string{"youtube"}, false, ContentAssetOther, DownloadLaneBackfill)
 		if err != nil || backfill != 0 {
 			t.Fatalf("backfill delay = %v, %v", backfill, err)
 		}
@@ -242,13 +260,13 @@ func TestContentAssetClaimsUseDurableLanes(t *testing.T) {
 	}
 	current, err := d.ClaimContentAssetDownloadBatch(LeaseOptions{
 		Owner: "current-worker", NowMs: now + 1, LeaseMs: 1000, Limit: 1,
-	}, true, DownloadLaneCurrent)
+	}, true, ContentAssetOther, DownloadLaneCurrent)
 	if err != nil || len(current) != 1 || current[0].OwnerID != "sample_new" {
 		t.Fatalf("current claim = %+v, %v", current, err)
 	}
 	backfill, err := d.ClaimContentAssetDownloadBatch(LeaseOptions{
 		Owner: "backfill-worker", NowMs: now + 1, LeaseMs: 1000, Limit: 1,
-	}, true, DownloadLaneBackfill)
+	}, true, ContentAssetOther, DownloadLaneBackfill)
 	if err != nil || len(backfill) != 1 || backfill[0].OwnerID != "sample_old" {
 		t.Fatalf("backfill claim = %+v, %v", backfill, err)
 	}
@@ -257,7 +275,7 @@ func TestContentAssetClaimsUseDurableLanes(t *testing.T) {
 func TestContentAssetClaimPlanUsesOnlyDurableQueueIndexes(t *testing.T) {
 	d := openFreshTestDB(t)
 	opts := normalizeLeaseOptions(LeaseOptions{Owner: "worker", NowMs: 1000, LeaseMs: 1000, Limit: 1}, AssetStateQueued, AssetStateDownloading)
-	query, args := contentAssetClaimQuery(opts, true, DownloadLaneCurrent)
+	query, args := contentAssetClaimQuery(opts, true, ContentAssetOther, DownloadLaneCurrent)
 	rows, err := d.conn.Query(bind("EXPLAIN "+query), args...)
 	if err != nil {
 		t.Fatal(err)
@@ -306,7 +324,7 @@ func TestContentAssetClaimHonorsRetryAndLeaseTimes(t *testing.T) {
 
 	claimed, err := d.ClaimContentAssetDownloadBatch(LeaseOptions{
 		Owner: "new-worker", NowMs: 3000, LeaseMs: 1000, Limit: 1,
-	}, true, DownloadLaneBackfill)
+	}, true, ContentAssetOther, DownloadLaneBackfill)
 	if err != nil || len(claimed) != 1 || claimed[0].OwnerID != "sample_old" {
 		t.Fatalf("expired lease claim = %+v, %v", claimed, err)
 	}
@@ -315,7 +333,7 @@ func TestContentAssetClaimHonorsRetryAndLeaseTimes(t *testing.T) {
 	}
 	claimed, err = d.ClaimContentAssetDownloadBatch(LeaseOptions{
 		Owner: "retry-worker", NowMs: 5000, LeaseMs: 1000, Limit: 1,
-	}, true, DownloadLaneBackfill)
+	}, true, ContentAssetOther, DownloadLaneBackfill)
 	if err != nil || len(claimed) != 1 || claimed[0].OwnerID != "future_retry" {
 		t.Fatalf("due retry claim = %+v, %v", claimed, err)
 	}
@@ -332,7 +350,7 @@ func TestContentAssetLeasePublishesCompletedFileAndRejectsStaleOwner(t *testing.
 	upsertAssetForTest(t, d, asset, now)
 	claimed, err := d.ClaimContentAssetDownloadBatch(LeaseOptions{
 		Owner: "x-worker", NowMs: now + 1, LeaseMs: 1000, Limit: 1,
-	}, true, DownloadLaneBackfill)
+	}, true, ContentAssetOther, DownloadLaneBackfill)
 	if err != nil || len(claimed) != 1 {
 		t.Fatalf("claim = %+v err=%v", claimed, err)
 	}

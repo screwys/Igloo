@@ -17,6 +17,17 @@ const contentAssetWorkerOwnerSQL = `(
 	OR (a.owner_kind = 'youtube_video' AND a.asset_kind = 'live_chat')
 )`
 
+// ContentAssetClass separates small state-disk images from content work that
+// shares the media disk's single writer or runs a downloader.
+type ContentAssetClass int
+
+const (
+	ContentAssetOther  ContentAssetClass = 0
+	ContentAssetImages ContentAssetClass = 1
+)
+
+const contentAssetClassSQL = `CASE WHEN desired.storage_class = 'state_ssd' AND desired.content_type LIKE 'image/%' THEN 1 ELSE 0 END = ?`
+
 const contentAssetDependencyReadySQL = `(
 	desired.object_key NOT LIKE ?
 	OR EXISTS (
@@ -140,7 +151,7 @@ func declareSourceAssetChangeTx(tx *sql.Tx, asset Asset, nowMs int64) (bool, err
 // ClaimContentAssetDownloadBatch claims one scheduling class of content media
 // and non-profile comment avatars. Channel identity assets remain owned by the
 // profile pipeline.
-func (db *DB) ClaimContentAssetDownloadBatch(opts LeaseOptions, includeTweets bool, lane DownloadLane) ([]Asset, error) {
+func (db *DB) ClaimContentAssetDownloadBatch(opts LeaseOptions, includeTweets bool, class ContentAssetClass, lane DownloadLane) ([]Asset, error) {
 	opts.StatusFrom = AssetStateQueued
 	opts.StatusTo = AssetStateDownloading
 	opts = normalizeLeaseOptions(opts, AssetStateQueued, AssetStateDownloading)
@@ -149,7 +160,7 @@ func (db *DB) ClaimContentAssetDownloadBatch(opts LeaseOptions, includeTweets bo
 	}
 	var claimed []Asset
 	err := db.WithWrite(func(tx *sql.Tx) error {
-		query, args := contentAssetClaimQuery(opts, includeTweets, lane)
+		query, args := contentAssetClaimQuery(opts, includeTweets, class, lane)
 		ids, err := claimLeasedIDsWithStateColumn(
 			tx, "media_objects", "object_id", "job_state", bind(query), args, opts,
 		)
@@ -171,11 +182,12 @@ func (db *DB) ClaimContentAssetDownloadBatch(opts LeaseOptions, includeTweets bo
 	return claimed, err
 }
 
-func contentAssetClaimQuery(opts LeaseOptions, includeTweets bool, lane DownloadLane) (string, []any) {
+func contentAssetClaimQuery(opts LeaseOptions, includeTweets bool, class ContentAssetClass, lane DownloadLane) (string, []any) {
 	query := `
 		SELECT desired.object_id
 		FROM media_objects desired
 		WHERE desired.download_lane = ?
+		  AND ` + contentAssetClassSQL + `
 		  AND desired.job_state IN ('queued', 'downloading')
 		  AND (desired.source_url != '' OR desired.object_key LIKE 'derived:video-thumbnail:%')
 		  AND ` + contentAssetDependencyReadySQL + `
@@ -195,7 +207,7 @@ func contentAssetClaimQuery(opts LeaseOptions, includeTweets bool, lane Download
 		         desired.updated_at_ms DESC, desired.id DESC
 		LIMIT ?`
 	args := []any{
-		lane, videoThumbnailObjectKeyPrefix + "%", len(videoThumbnailObjectKeyPrefix) + 1,
+		lane, class, videoThumbnailObjectKeyPrefix + "%", len(videoThumbnailObjectKeyPrefix) + 1,
 		opts.NowMs, opts.NowMs, opts.NowMs, includeTweets, opts.Limit,
 	}
 	return query, args

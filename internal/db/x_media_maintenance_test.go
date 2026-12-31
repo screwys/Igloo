@@ -273,7 +273,7 @@ func TestRepeatedXMediaObservationPreservesPrunedWork(t *testing.T) {
 	}
 	claimed, err := d.ClaimContentAssetDownloadBatch(LeaseOptions{
 		Owner: "current-worker", NowMs: time.Now().UnixMilli(), LeaseMs: 1000, Limit: 10,
-	}, true, DownloadLaneCurrent)
+	}, true, ContentAssetOther, DownloadLaneCurrent)
 	if err != nil {
 		t.Fatal(err)
 	}

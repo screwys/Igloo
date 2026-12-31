@@ -138,7 +138,7 @@ func TestContentAssetPermanentFailuresStayDormantUntilExplicitRecovery(t *testin
 			}
 			claimed, err := d.ClaimContentAssetDownloadBatch(db.LeaseOptions{
 				Owner: "worker-b", NowMs: time.Now().Add(24 * time.Hour).UnixMilli(), LeaseMs: time.Minute.Milliseconds(), Limit: 1,
-			}, true, db.DownloadLaneBackfill)
+			}, true, db.ContentAssetOther, db.DownloadLaneBackfill)
 			if err != nil || len(claimed) != 0 {
 				t.Fatalf("claimed dormant failure = %+v, err = %v", claimed, err)
 			}
@@ -151,7 +151,7 @@ func TestContentAssetPermanentFailuresStayDormantUntilExplicitRecovery(t *testin
 			}
 			claimed, err = d.ClaimContentAssetDownloadBatch(db.LeaseOptions{
 				Owner: "worker-c", NowMs: time.Now().UnixMilli(), LeaseMs: time.Minute.Milliseconds(), Limit: 1,
-			}, true, db.DownloadLaneCurrent)
+			}, true, db.ContentAssetOther, db.DownloadLaneCurrent)
 			if err != nil || len(claimed) != 1 || claimed[0].LastErrorKind != "" || claimed[0].Attempts != 0 {
 				t.Fatalf("claimed recovered auth asset = %+v, err = %v", claimed, err)
 			}
@@ -228,13 +228,13 @@ func claimedQueuedAsset(t *testing.T, asset db.Asset) (*db.DB, *Manager, db.Asse
 			t.Fatalf("set queued test attempts: %v", err)
 		}
 	}
-	lane := db.DownloadLaneBackfill
+	class, lane := db.ContentAssetOther, db.DownloadLaneBackfill
 	if asset.OwnerKind == "comment_author" {
-		lane = db.DownloadLaneCurrent
+		class, lane = db.ContentAssetImages, db.DownloadLaneCurrent
 	}
 	claimed, err := d.ClaimContentAssetDownloadBatch(db.LeaseOptions{
 		Owner: "worker-a", NowMs: now + 1, LeaseMs: time.Minute.Milliseconds(), Limit: 1,
-	}, true, lane)
+	}, true, class, lane)
 	if err != nil {
 		t.Fatalf("ClaimContentAssetDownloadBatch: %v", err)
 	}
