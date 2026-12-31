@@ -9,7 +9,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
@@ -1660,15 +1659,14 @@ func youtubeSearch(q string, limit int) ([]map[string]any, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "yt-dlp",
+	result := download.CommandRunner{}.Run(ctx, "yt-dlp", []string{
 		"--dump-json", "--flat-playlist", "--no-warnings", "--quiet",
 		fmt.Sprintf("ytsearch%d:%s", limit, q),
-	)
-	out, err := cmd.Output()
-	if err != nil {
-		return nil, fmt.Errorf("yt-dlp search: %w", err)
+	}, download.CommandOptions{})
+	if result.Err != nil {
+		return nil, fmt.Errorf("yt-dlp search: %w", result.Err)
 	}
-	return parseYouTubeSearchOutput(out), nil
+	return parseYouTubeSearchOutput(result.Stdout), nil
 }
 
 func parseYouTubeSearchOutput(out []byte) []map[string]any {
