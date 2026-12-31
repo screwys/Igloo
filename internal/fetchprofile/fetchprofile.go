@@ -12,8 +12,8 @@ import (
 )
 
 // ErrNotFound signals that the upstream definitively reports the handle
-// doesn't exist (empty fxtwitter body, yt-dlp "channel not found",
-// gallery-dl empty user object). Callers should tombstone.
+// doesn't exist, in its own words. Callers should tombstone, so a reply that
+// only lacks profile data must be ErrIncompleteProfile instead.
 var ErrNotFound = errors.New("fetchprofile: profile not found upstream")
 
 // ErrIdentityMismatch signals that an upstream profile response resolved to a

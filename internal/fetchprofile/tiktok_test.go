@@ -126,9 +126,25 @@ func TestParseTikTokAvatarFallsBackToHandleForInvisibleNickname(t *testing.T) {
 	}
 }
 
-func TestParseTikTokEmpty(t *testing.T) {
-	if _, err := parseTikTokAvatar("ghost", []byte("[]")); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("expected ErrNotFound, got %v", err)
+func TestFetchTikTokReportsGoneOnlyWhenTikTokSaysSo(t *testing.T) {
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for message, gone := range map[string]bool{
+		"User account could not be found":                                             true,
+		"Received unknown error code 10202 ('')":                                      false,
+		"Login required to access this profile, or this profile has no videos posted": false,
+		"HTTP Error 404: Not Found":                                                   false,
+		"":                                                                            false,
+	} {
+		script := "#!/bin/sh\ncat >&2 <<'EOF'\n[tiktok][error] " + message + "\nEOF\n" +
+			`printf '%s\n' '[[-1,{"error":"ExtractionError","message":"could not extract rehydration data"}]]'` + "\n"
+		if err := os.WriteFile(filepath.Join(bin, "gallery-dl"), []byte(script), 0o755); err != nil {
+			t.Fatalf("write gallery-dl fixture: %v", err)
+		}
+		_, err := FetchTikTok(context.Background(), "ghost")
+		if err == nil || errors.Is(err, ErrNotFound) != gone {
+			t.Errorf("%q: error = %v, want gone = %v", message, err, gone)
+		}
 	}
 }
 

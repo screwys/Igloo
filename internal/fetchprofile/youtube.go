@@ -25,7 +25,7 @@ type youtubeThumb struct {
 // as the legacy avatar worker.
 func FetchYouTube(ctx context.Context, rawID string) (*Profile, error) {
 	if strings.TrimSpace(rawID) == "" {
-		return nil, ErrNotFound
+		return nil, fmt.Errorf("%w: YouTube channel ID is empty", ErrIncompleteProfile)
 	}
 	cmdCtx, cancel := context.WithTimeout(ctx, ytTimeout)
 	defer cancel()
@@ -51,17 +51,14 @@ func FetchYouTube(ctx context.Context, rawID string) (*Profile, error) {
 }
 
 func isYouTubeNotFound(stderr []byte) bool {
-	s := strings.ToLower(string(stderr))
-	return strings.Contains(s, "does not exist") ||
-		strings.Contains(s, "channel not found") ||
-		strings.Contains(s, "unable to find")
+	return strings.Contains(string(stderr), "This channel does not exist")
 }
 
 // parseYouTubeDump parses the first valid JSON object out of yt-dlp's
 // --dump-single-json output.
 func parseYouTubeDump(rawID string, out []byte) (*Profile, error) {
 	if len(out) == 0 {
-		return nil, ErrNotFound
+		return nil, fmt.Errorf("%w: yt-dlp returned no channel data", ErrIncompleteProfile)
 	}
 	var meta struct {
 		Channel              string         `json:"channel"`

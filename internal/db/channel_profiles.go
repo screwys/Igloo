@@ -45,8 +45,10 @@ func upsertChannelProfileTx(tx *sql.Tx, profile model.ChannelProfile) error {
 			display_name = COALESCE(excluded.display_name, channel_profiles.display_name),
 			bio = excluded.bio,
 			website = excluded.website,
-			followers = excluded.followers,
-			following = excluded.following,
+			followers = CASE WHEN excluded.followers = 0 AND excluded.following = 0
+				THEN channel_profiles.followers ELSE excluded.followers END,
+			following = CASE WHEN excluded.followers = 0 AND excluded.following = 0
+				THEN channel_profiles.following ELSE excluded.following END,
 			verified = excluded.verified,
 			verified_type = excluded.verified_type,
 			protected = excluded.protected,

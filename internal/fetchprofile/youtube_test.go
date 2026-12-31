@@ -74,8 +74,8 @@ func TestParseYouTubeDumpRejectsMismatchedChannel(t *testing.T) {
 }
 
 func TestParseYouTubeEmptyOutput(t *testing.T) {
-	if _, err := parseYouTubeDump("UCx", []byte("")); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("expected ErrNotFound, got %v", err)
+	if _, err := parseYouTubeDump("UCx", []byte("")); !errors.Is(err, ErrIncompleteProfile) {
+		t.Fatalf("expected ErrIncompleteProfile, got %v", err)
 	}
 }
 

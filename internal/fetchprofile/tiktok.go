@@ -24,7 +24,7 @@ const ttTimeout = 30 * time.Second
 func FetchTikTok(ctx context.Context, handle string) (*Profile, error) {
 	h := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(handle), "@"))
 	if h == "" {
-		return nil, ErrNotFound
+		return nil, fmt.Errorf("%w: TikTok handle is empty", ErrIncompleteProfile)
 	}
 	cmdCtx, cancel := context.WithTimeout(ctx, ttTimeout)
 	defer cancel()
@@ -35,11 +35,10 @@ func FetchTikTok(ctx context.Context, handle string) (*Profile, error) {
 	defer func() { _ = os.RemoveAll(pageDir) }()
 	url := "https://www.tiktok.com/@" + h + "/avatar"
 	result := download.CommandRunner{}.Run(cmdCtx, "gallery-dl", []string{"--dump-json", "--write-pages", url}, download.CommandOptions{WorkingDir: pageDir})
-	out := result.CombinedOutput()
+	if isTikTokNotFound(result.Stderr) {
+		return nil, ErrNotFound
+	}
 	if result.Err != nil {
-		if isTikTokNotFound(out) {
-			return nil, ErrNotFound
-		}
 		return nil, fmt.Errorf("gallery-dl: %w", result.Err)
 	}
 	profile, err := parseTikTokAvatar(h, result.Stdout)
@@ -59,9 +58,11 @@ func FetchTikTok(ctx context.Context, handle string) (*Profile, error) {
 	return profile, nil
 }
 
+// isTikTokNotFound matches gallery-dl's message for TikTok status 10221, the
+// only reply that says the account does not exist. gallery-dl exits 0 with it.
+// Login requirements, unknown status codes and block pages are failed fetches.
 func isTikTokNotFound(stderr []byte) bool {
-	s := strings.ToLower(string(stderr))
-	return strings.Contains(s, "not found") || strings.Contains(s, "no such user")
+	return strings.Contains(string(stderr), "User account could not be found")
 }
 
 // parseTikTokAvatar walks the gallery-dl --dump-json output looking for the
@@ -95,7 +96,7 @@ func parseTikTokAvatar(handle string, out []byte) (*Profile, error) {
 		}
 	}
 	if user == nil {
-		return nil, ErrNotFound
+		return nil, fmt.Errorf("%w: TikTok returned no profile data", ErrIncompleteProfile)
 	}
 	return tikTokProfileFromUser(handle, user, nil), nil
 }
@@ -156,7 +157,7 @@ func parseTikTokProfilePage(handle string, page []byte) (*Profile, error) {
 	const marker = `<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">`
 	start := bytes.Index(page, []byte(marker))
 	if start < 0 {
-		return nil, ErrNotFound
+		return nil, fmt.Errorf("%w: TikTok profile page has no rehydration data", ErrIncompleteProfile)
 	}
 	start += len(marker)
 	end := bytes.Index(page[start:], []byte("</script>"))
@@ -172,7 +173,7 @@ func parseTikTokProfilePage(handle string, page []byte) (*Profile, error) {
 	userInfo, _ := detail["userInfo"].(map[string]any)
 	user, _ := userInfo["user"].(map[string]any)
 	if user == nil {
-		return nil, ErrNotFound
+		return nil, fmt.Errorf("%w: TikTok profile page has no user", ErrIncompleteProfile)
 	}
 	stats, _ := userInfo["stats"].(map[string]any)
 	if len(stats) == 0 {
@@ -183,7 +184,7 @@ func parseTikTokProfilePage(handle string, page []byte) (*Profile, error) {
 
 func validateTikTokProfileIdentity(requested string, profile *Profile) error {
 	if profile == nil {
-		return ErrNotFound
+		return ErrIncompleteProfile
 	}
 	returned := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(profile.Handle), "@"))
 	if returned == "" || returned != requested {
