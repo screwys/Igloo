@@ -416,7 +416,7 @@ func TestRepostRetentionDoesNotDisplaceAuthoredMoments(t *testing.T) {
 	if err := database.SetSetting("tiktok_repost_max_videos", "1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := manager.EnforceVideoRetentionForChannel(sourceID); err != nil {
+	if err := manager.enforceVideoRetentionForChannel(t.Context(), sourceID); err != nil {
 		t.Fatal(err)
 	}
 

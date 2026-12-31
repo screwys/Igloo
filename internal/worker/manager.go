@@ -58,6 +58,7 @@ type Manager struct {
 	feedOrderKick             chan struct{} // buffered(1): coalescing feed-order invalidation
 	feedOrderReady            chan struct{} // closed after persisted invalidations drain at startup
 	unfollowCleanupKick       chan struct{}
+	retentionKick             chan struct{}
 	ingestPaused              int32 // atomic: 1 = paused
 	ingestRunning             int32 // atomic: 1 = cycle in progress
 	ingestCycleTotal          int32 // atomic: channels to fetch in current cycle
@@ -183,6 +184,7 @@ func NewManager(database *db.DB, cfg *config.Config) *Manager {
 		feedOrderKick:             make(chan struct{}, 1),
 		feedOrderReady:            make(chan struct{}),
 		unfollowCleanupKick:       make(chan struct{}, 1),
+		retentionKick:             make(chan struct{}, 1),
 		statuses:                  make(map[string]*atomic.Value),
 		activity:                  NewActivityRing(200),
 		dlActivity:                NewActivityRing(100),
@@ -242,6 +244,7 @@ func (m *Manager) StartAll() {
 	m.launch("x_lives", m.runXBroadcastsLoop)
 	m.launch("feed_order_invalidation", m.runFeedOrderInvalidationLoop)
 	m.launch("unfollow_cleanup", m.runUnfollowCleanup)
+	m.launch("retention", m.runRetentionLoop)
 	m.launchDelayed("identity_media", 10*time.Minute, m.runIdentityMediaPrune)
 	m.launch("feed_scoring", m.runFeedScoringWorker)
 	m.launchDelayed("backup", 5*time.Minute, m.runBackupWorker)

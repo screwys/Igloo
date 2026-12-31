@@ -9,9 +9,6 @@ import (
 
 func TestEnforceVideoRetentionForPlatformUsesEffectiveChannelLimits(t *testing.T) {
 	database := newTestWorkerDB(t)
-	if err := database.SetSetting("youtube_max_videos", "1"); err != nil {
-		t.Fatal(err)
-	}
 	seedRetentionDesires(t, database, "youtube_default_source", "youtube")
 	seedRetentionDesires(t, database, "youtube_override_source", "youtube")
 	seedRetentionDesires(t, database, "tiktok_other_source", "tiktok")
@@ -19,8 +16,12 @@ func TestEnforceVideoRetentionForPlatformUsesEffectiveChannelLimits(t *testing.T
 		t.Fatal(err)
 	}
 
+	if err := database.UpdateSettings(map[string]string{"youtube_max_videos": "1"}); err != nil {
+		t.Fatal(err)
+	}
+
 	manager := &Manager{db: database}
-	if err := manager.EnforceVideoRetentionForPlatform("youtube"); err != nil {
+	if err := manager.RunRetentionJobs(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 

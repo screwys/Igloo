@@ -668,25 +668,25 @@ func (db *DB) RenewAssetDownloadLease(assetID, assetKind, owner string, nowMs in
 // RemoveAssetFileIfUnreferenced deletes a canonical file only after every
 // ready inventory row has stopped referencing its key.
 func (db *DB) RemoveAssetFileIfUnreferenced(key string) (bool, error) {
-	return db.removeAssetFileIfUnreferencedContext(context.Background(), key)
-}
-
-func (db *DB) removeAssetFileIfUnreferencedContext(ctx context.Context, key string) (bool, error) {
 	key = strings.TrimSpace(key)
 	if key == "" {
 		return false, nil
 	}
-	lane := storage.MediaLaneState
-	if strings.HasPrefix(key, "media/") {
-		lane = storage.MediaLaneBulkBackground
-	}
+	ctx := context.Background()
 	var removed bool
-	err := db.storage.MediaExecutor().Run(ctx, lane, func() error {
+	err := db.storage.MediaExecutor().Run(ctx, assetFileLane(key), func() error {
 		var err error
 		removed, err = db.removeAssetFileIfUnreferenced(ctx, key)
 		return err
 	})
 	return removed, err
+}
+
+func assetFileLane(key string) storage.MediaLane {
+	if strings.HasPrefix(key, "media/") {
+		return storage.MediaLaneBulkBackground
+	}
+	return storage.MediaLaneState
 }
 
 func (db *DB) removeAssetFileIfUnreferenced(ctx context.Context, key string) (bool, error) {

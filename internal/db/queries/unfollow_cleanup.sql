@@ -83,7 +83,8 @@ DELETE FROM unfollow_cleanup_jobs WHERE channel_id = $1 AND requested_at_ms = $2
 
 -- name: QueueRetiredFiles :exec
 INSERT INTO unfollow_cleanup_files (file_path)
-SELECT jsonb_array_elements_text(sqlc.arg(file_paths)::jsonb)
+SELECT path FROM jsonb_array_elements_text(sqlc.arg(file_paths)::jsonb) AS path
+WHERE path != ''
 ON CONFLICT DO NOTHING;
 
 -- name: NextUnfollowCleanupFiles :many

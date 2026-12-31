@@ -148,7 +148,8 @@ func (q *Queries) NextUnfollowCleanupFiles(ctx context.Context, limit int32) ([]
 
 const queueRetiredFiles = `-- name: QueueRetiredFiles :exec
 INSERT INTO unfollow_cleanup_files (file_path)
-SELECT jsonb_array_elements_text($1::jsonb)
+SELECT path FROM jsonb_array_elements_text($1::jsonb) AS path
+WHERE path != ''
 ON CONFLICT DO NOTHING
 `
 

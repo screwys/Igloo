@@ -10,6 +10,7 @@ import (
 	"time"
 
 	dbquery "github.com/screwys/igloo/internal/db/query"
+	"github.com/screwys/igloo/internal/storage"
 )
 
 const unfollowCleanupBatchSize = 16
@@ -59,22 +60,36 @@ func (db *DB) RemoveRetiredFiles(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	byLane := map[storage.MediaLane][]string{}
+	for _, key := range files {
+		lane := assetFileLane(key)
+		byLane[lane] = append(byLane[lane], key)
+	}
 	finished := 0
 	var failures []error
-	for _, key := range files {
-		if err := ctx.Err(); err != nil {
-			return finished, err
-		}
-		if _, err := db.removeAssetFileIfUnreferencedContext(ctx, key); err != nil {
-			failures = append(failures, err)
-			continue
-		}
-		if err := db.writeUnfollowCleanup(ctx, func(ctx context.Context, tx *sql.Tx) error {
-			return dbquery.New(tx).FinishUnfollowCleanupFile(ctx, key)
-		}); err != nil {
+	for lane, keys := range byLane {
+		// Downloads hold the bulk lane for minutes, so one turn covers the batch.
+		err := db.storage.MediaExecutor().Run(ctx, lane, func() error {
+			for _, key := range keys {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				if _, err := db.removeAssetFileIfUnreferenced(ctx, key); err != nil {
+					failures = append(failures, err)
+					continue
+				}
+				if err := db.writeUnfollowCleanup(ctx, func(ctx context.Context, tx *sql.Tx) error {
+					return dbquery.New(tx).FinishUnfollowCleanupFile(ctx, key)
+				}); err != nil {
+					return err
+				}
+				finished++
+			}
+			return nil
+		})
+		if err != nil {
 			return finished, errors.Join(append(failures, err)...)
 		}
-		finished++
 	}
 	return finished, errors.Join(failures...)
 }

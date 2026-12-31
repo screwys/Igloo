@@ -4,6 +4,12 @@
 
 package query
 
+type RetentionJob struct {
+	Kind          string
+	Target        string
+	RequestedAtMs int64
+}
+
 type UnfollowCleanupJob struct {
 	ChannelID     string
 	RequestedAtMs int64

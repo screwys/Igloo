@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"sort"
@@ -52,13 +53,10 @@ func (m *Manager) enforceXFeedSourceLimit(sourceID string, limit int) error {
 	return nil
 }
 
-func (m *Manager) EnforceXProfileHistoryRetentionForChannel(channelID string) error {
-	if m == nil || m.db == nil {
-		return nil
-	}
+func (m *Manager) enforceXProfileHistoryRetentionForChannel(ctx context.Context, channelID string) error {
 	m.xRetentionMu.Lock()
 	defer m.xRetentionMu.Unlock()
-	if err := m.stopped(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	limit, err := m.xProfileHistoryLimit()
@@ -73,10 +71,7 @@ func (m *Manager) EnforceXProfileHistoryRetentionForChannel(channelID string) er
 	return nil
 }
 
-func (m *Manager) EnforceXProfileHistoryRetention() error {
-	if m == nil || m.db == nil {
-		return nil
-	}
+func (m *Manager) enforceXProfileHistoryRetention(ctx context.Context) error {
 	channels, err := m.db.GetSubscribedChannels()
 	if err != nil {
 		return err
@@ -85,67 +80,40 @@ func (m *Manager) EnforceXProfileHistoryRetention() error {
 		if channel.Platform != "twitter" {
 			continue
 		}
-		if err := m.EnforceXProfileHistoryRetentionForChannel(channel.ChannelID); err != nil {
+		if err := m.enforceXProfileHistoryRetentionForChannel(ctx, channel.ChannelID); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (m *Manager) EnforceXMediaRetentionForChannel(channelID string) error {
-	if m == nil || m.db == nil {
-		return nil
-	}
+// applyXMediaLimit restores media the current limit covers and trims the rest,
+// for one channel or, with an empty channelID, for everything.
+func (m *Manager) applyXMediaLimit(ctx context.Context, channelID string) error {
 	m.xRetentionMu.Lock()
 	defer m.xRetentionMu.Unlock()
-	if err := m.stopped(); err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	result, err := m.db.PruneXMediaRetentionForChannel(channelID, db.XMediaRetentionOptions{NowMs: time.Now().UnixMilli()})
-	if err != nil {
-		return err
-	}
-	m.finishXMediaRetention(result)
-	return nil
-}
-
-func (m *Manager) EnforceXMediaRetention() error {
-	if m == nil || m.db == nil {
+	opts := db.XMediaRetentionOptions{NowMs: time.Now().UnixMilli()}
+	if channelID == "" {
+		result, err := m.db.PruneXMediaRetention(opts)
+		if err != nil {
+			return err
+		}
+		m.finishXMediaRetention(result)
 		return nil
 	}
-	m.xRetentionMu.Lock()
-	defer m.xRetentionMu.Unlock()
-	if err := m.stopped(); err != nil {
-		return err
-	}
-	result, err := m.db.PruneXMediaRetention(db.XMediaRetentionOptions{NowMs: time.Now().UnixMilli()})
+	restored, err := m.db.RestoreXMediaRetentionForChannel(channelID, opts.NowMs)
 	if err != nil {
 		return err
 	}
-	m.finishXMediaRetention(result)
-	return nil
-}
-
-func (m *Manager) ExpandXMediaRetentionForChannel(channelID string) error {
-	if m == nil || m.db == nil {
-		return nil
-	}
-	m.xRetentionMu.Lock()
-	result, err := m.db.RestoreXMediaRetentionForChannel(channelID, time.Now().UnixMilli())
-	m.xRetentionMu.Unlock()
+	m.finishXMediaRetention(restored)
+	pruned, err := m.db.PruneXMediaRetentionForChannel(channelID, opts)
 	if err != nil {
 		return err
 	}
-	m.finishXMediaRetention(result)
-	m.TriggerChannelCheck(channelID)
-	return nil
-}
-
-func (m *Manager) ExpandXMediaRetention() error {
-	if err := m.EnforceXMediaRetention(); err != nil {
-		return err
-	}
-	m.TriggerPlatformRefresh("twitter")
+	m.finishXMediaRetention(pruned)
 	return nil
 }
 
@@ -174,6 +142,7 @@ func (m *Manager) ApplyAndroidFeedRetention(feedDays int) error {
 	if err := m.db.RecordAndroidFeedRetention(feedDays, nowMs); err != nil {
 		return err
 	}
+	m.WakeRetention()
 	m.finishXMediaRetention(result)
 	return nil
 }

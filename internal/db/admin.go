@@ -43,8 +43,8 @@ func (db *DB) GetAllSettings() (map[string]string, error) {
 	return out, rows.Err()
 }
 
-// UpdateSettings upserts all entries in the provided map.
-// All upserts occur in a single transaction.
+// UpdateSettings upserts all entries in the provided map and queues the
+// retention work they call for in the same transaction.
 func (db *DB) UpdateSettings(values map[string]string) error {
 	if len(values) == 0 {
 		return nil
@@ -52,6 +52,9 @@ func (db *DB) UpdateSettings(values map[string]string) error {
 	return db.WithWrite(func(tx *sql.Tx) error {
 		if _, updatesDearrowMode := values["dearrow_mode"]; updatesDearrowMode {
 			values["dearrow_mode"] = appsettings.NormalizeDearrowMode(values["dearrow_mode"])
+		}
+		if err := queueGlobalRetentionTx(tx, values); err != nil {
+			return err
 		}
 		stmt, err := tx.Prepare(bind(`
 			INSERT INTO settings (key, value) VALUES (?, ?)

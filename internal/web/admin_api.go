@@ -272,8 +272,8 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// applySettingEffects compares the values read before the save with the values
-// it stored. Retention can run for a long time, so nothing is read again here.
+// applySettingEffects wakes the work that the saved values call for. The save
+// itself queued the trims.
 func (s *Server) applySettingEffects(previous, saved map[string]string) {
 	stored := func(key string) string {
 		if value, ok := saved[key]; ok {
@@ -287,49 +287,19 @@ func (s *Server) applySettingEffects(previous, saved map[string]string) {
 	enabled := func(key string) bool { return settings.BoolValue(key, stored(key)) }
 	toggled := func(key string) bool { return enabled(key) != settings.BoolValue(key, previous[key]) }
 
-	var refresh []string
-	for _, change := range []struct {
-		platform     string
-		limitKeys    []string
-		extraChanged bool
-	}{
-		{"youtube", []string{"youtube_max_videos"}, toggled("youtube_include_member_only") || toggled("youtube_check_replays") ||
-			toggled("youtube_broadcasts_enabled") && enabled("youtube_broadcasts_enabled")},
-		{"tiktok", []string{"shorts_max_videos", "tiktok_repost_max_videos"}, toggled("moments_include_reposts_default")},
-		{"instagram", []string{"instagram_max_videos", "instagram_repost_max_videos"}, toggled("instagram_include_tagged_default")},
-	} {
-		lowered, changed := false, change.extraChanged
-		for _, key := range change.limitKeys {
-			direction := intChange(key)
-			lowered = lowered || direction < 0
-			changed = changed || direction != 0
-		}
-		if lowered {
-			if err := s.workers.EnforceVideoRetentionForPlatform(change.platform); err != nil {
-				slog.Error("EnforceVideoRetentionForPlatform", "platform", change.platform, "err", err)
-			}
-		}
-		if changed {
-			refresh = append(refresh, change.platform)
-		}
+	s.workers.WakeRetention()
+	if intChange("youtube_max_videos") != 0 || toggled("youtube_include_member_only") || toggled("youtube_check_replays") ||
+		toggled("youtube_broadcasts_enabled") && enabled("youtube_broadcasts_enabled") {
+		s.workers.TriggerPlatformRefresh("youtube")
 	}
-	for _, platform := range refresh {
-		s.workers.TriggerPlatformRefresh(platform)
+	if intChange("shorts_max_videos") != 0 || intChange("tiktok_repost_max_videos") != 0 || toggled("moments_include_reposts_default") {
+		s.workers.TriggerPlatformRefresh("tiktok")
 	}
-	switch xMedia := intChange("media_download_limit_default"); {
-	case xMedia < 0:
-		if err := s.workers.EnforceXMediaRetention(); err != nil {
-			slog.Error("EnforceXMediaRetention", "err", err)
-		}
-	case xMedia > 0:
-		if err := s.workers.ExpandXMediaRetention(); err != nil {
-			slog.Error("ExpandXMediaRetention", "err", err)
-		}
+	if intChange("instagram_max_videos") != 0 || intChange("instagram_repost_max_videos") != 0 || toggled("instagram_include_tagged_default") {
+		s.workers.TriggerPlatformRefresh("instagram")
 	}
-	if intChange("x_profile_history_limit") < 0 {
-		if err := s.workers.EnforceXProfileHistoryRetention(); err != nil {
-			slog.Error("EnforceXProfileHistoryRetention", "err", err)
-		}
+	if intChange("media_download_limit_default") > 0 {
+		s.workers.TriggerPlatformRefresh("twitter")
 	}
 	if intChange("discover_prefetch_count") != 0 {
 		s.workers.RefreshDiscoverPrefetch()

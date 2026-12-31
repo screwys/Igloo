@@ -10,7 +10,7 @@ import (
 	"github.com/screwys/igloo/internal/db"
 )
 
-func TestGlobalRetentionDecreasePrunesExistingDemandImmediately(t *testing.T) {
+func TestGlobalRetentionDecreasePrunesExistingDemand(t *testing.T) {
 	srv := newTestServer(t)
 	seedWebRetentionSource(t, srv, "youtube_global_source", "youtube", 3)
 
@@ -22,6 +22,7 @@ func TestGlobalRetentionDecreasePrunesExistingDemandImmediately(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("settings status = %d: %s", rec.Code, rec.Body.String())
 	}
+	runWebRetentionJobs(t, srv)
 	assertWebRetentionCount(t, srv, "youtube_global_source", 1)
 }
 
@@ -69,6 +70,7 @@ func TestChannelRetentionChangesPruneDecreasesAndRefreshIncreases(t *testing.T) 
 	seedWebRetentionSource(t, srv, channelID, "youtube", 3)
 
 	postChannelMaxVideos(t, srv, channelID, 1)
+	runWebRetentionJobs(t, srv)
 	assertWebRetentionCount(t, srv, channelID, 1)
 
 	if err := srv.db.ExecRaw(`UPDATE channels SET last_checked = 123 WHERE channel_id = $1`, channelID); err != nil {
@@ -76,6 +78,7 @@ func TestChannelRetentionChangesPruneDecreasesAndRefreshIncreases(t *testing.T) 
 	}
 	postChannelMaxVideos(t, srv, channelID, 3)
 	assertChannelRefreshQueued(t, srv, channelID)
+	runWebRetentionJobs(t, srv)
 	assertWebRetentionCount(t, srv, channelID, 1)
 }
 
@@ -93,6 +96,7 @@ func TestChannelSettingMutationPrunesDecreasesAndRefreshesIncreases(t *testing.T
 	if status != http.StatusOK {
 		t.Fatalf("decrease status = %d: %v", status, body)
 	}
+	runWebRetentionJobs(t, srv)
 	assertWebRetentionCount(t, srv, channelID, 1)
 
 	if err := srv.db.ExecRaw(`UPDATE channels SET last_checked = 456 WHERE channel_id = $1`, channelID); err != nil {
@@ -105,6 +109,7 @@ func TestChannelSettingMutationPrunesDecreasesAndRefreshesIncreases(t *testing.T
 		t.Fatalf("increase status = %d: %v", status, body)
 	}
 	assertChannelRefreshQueued(t, srv, channelID)
+	runWebRetentionJobs(t, srv)
 	assertWebRetentionCount(t, srv, channelID, 1)
 }
 
@@ -132,6 +137,13 @@ func seedWebRetentionSource(t *testing.T, srv *testServer, channelID, platform s
 		Component:       "uploads",
 		Items:           items,
 	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func runWebRetentionJobs(t *testing.T, srv *testServer) {
+	t.Helper()
+	if err := srv.workers.RunRetentionJobs(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 }

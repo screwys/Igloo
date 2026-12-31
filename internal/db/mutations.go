@@ -618,6 +618,23 @@ func mutateChannelSettingsTx(tx *sql.Tx, channelID string, fields map[string]any
 		}
 	}
 
+	for _, column := range columns {
+		kind, ok := channelRetentionLimits[column]
+		if !ok {
+			continue
+		}
+		var unchanged bool
+		query := fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM channel_settings WHERE channel_id = ? AND %s IS NOT DISTINCT FROM ?)`, column)
+		if err := tx.QueryRow(bind(query), channelID, values[column]).Scan(&unchanged); err != nil {
+			return false, err
+		}
+		if !unchanged {
+			if err := queueRetentionJobTx(tx, kind, channelID); err != nil {
+				return false, err
+			}
+		}
+	}
+
 	placeholders := make([]string, len(columns))
 	updates := make([]string, len(columns))
 	args := make([]any, 0, len(columns)+2)

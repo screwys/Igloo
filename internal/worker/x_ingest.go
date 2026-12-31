@@ -421,7 +421,7 @@ func (m *Manager) runIngestCycle(ctx context.Context) {
 				} else {
 					m.KickMediaWork()
 				}
-				if err := m.EnforceXProfileHistoryRetentionForChannel(ch.ChannelID); err != nil {
+				if err := m.enforceXProfileHistoryRetentionForChannel(ctx, ch.ChannelID); err != nil {
 					log.Printf("[x_ingest] %v", err)
 				}
 				m.KickFeedScoring()
@@ -642,7 +642,7 @@ func (m *Manager) FetchOneChannel(ctx context.Context, channelID string) (int, e
 	if _, err := m.db.MarkXProfileHistorySeen(profileHistoryOnly, time.Now().UnixMilli()); err != nil {
 		return result.Processed, fmt.Errorf("suppress profile history from feed: %w", err)
 	}
-	if err := m.EnforceXProfileHistoryRetentionForChannel(channelID); err != nil {
+	if err := m.enforceXProfileHistoryRetentionForChannel(ctx, channelID); err != nil {
 		return result.Processed, err
 	}
 	m.KickMediaWork()

@@ -42,6 +42,7 @@ func TestGlobalXMediaLimitDecreasePrunesFollowedAndFeedSourceWindows(t *testing.
 	if rec.Code != http.StatusOK {
 		t.Fatalf("settings status = %d: %s", rec.Code, rec.Body.String())
 	}
+	runWebRetentionJobs(t, srv)
 	assertWebXAssetState(t, srv, "global_x_1", db.AssetStatePruned)
 	assertWebXAssetState(t, srv, "global_x_2", db.AssetStateQueued)
 	assertWebXAssetState(t, srv, "list_x_1", db.AssetStatePruned)
@@ -67,6 +68,7 @@ func TestChannelXMediaLimitDecreasePrunesAndIncreaseQueuesIngest(t *testing.T) {
 	}
 
 	postChannelXMediaLimit(t, srv, channelID, 1)
+	runWebRetentionJobs(t, srv)
 	assertWebXAssetState(t, srv, "sample_channel_1", db.AssetStatePruned)
 	assertWebXAssetState(t, srv, "sample_channel_2", db.AssetStateQueued)
 	state, err := srv.db.GetIngestState(channelID)
@@ -78,6 +80,7 @@ func TestChannelXMediaLimitDecreasePrunesAndIncreaseQueuesIngest(t *testing.T) {
 	}
 
 	postChannelXMediaLimit(t, srv, channelID, 2)
+	runWebRetentionJobs(t, srv)
 	assertWebXAssetState(t, srv, "sample_channel_1", db.AssetStateQueued)
 	state, err = srv.db.GetIngestState(channelID)
 	if err != nil {
@@ -110,6 +113,7 @@ func TestGlobalXMediaLimitIncreaseRestoresStoredWindowAndQueuesIngest(t *testing
 	if rec.Code != http.StatusOK {
 		t.Fatalf("settings status = %d: %s", rec.Code, rec.Body.String())
 	}
+	runWebRetentionJobs(t, srv)
 	assertWebXAssetState(t, srv, "sample_source_1", db.AssetStateQueued)
 	state, err := srv.db.GetIngestState(channelID)
 	if err != nil {
@@ -139,6 +143,7 @@ func TestChannelXMediaLimitMutationSharesRetentionEffects(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("mutation status = %d: %v", status, body)
 	}
+	runWebRetentionJobs(t, srv)
 	assertWebXAssetState(t, srv, "sample_channel_1", db.AssetStatePruned)
 }
 
