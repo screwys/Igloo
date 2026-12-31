@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -353,6 +354,51 @@ func TestClaimProfileJobsClaimsNewestDueRequestFirst(t *testing.T) {
 	}
 }
 
+func TestClaimProfileJobsPutsRetriesOfUnfollowedAccountsLast(t *testing.T) {
+	d := openWritableTestDB(t)
+	for _, job := range []struct {
+		channelID   string
+		requestedAt int64
+		attempts    int
+		followed    bool
+	}{
+		{"twitter_sample_retry", 4000, 1, false},
+		{"twitter_sample_refresh", 3000, 0, false},
+		{"twitter_sample_followed_retry", 2000, 1, true},
+		{"twitter_sample_backlog", 1000, 0, false},
+	} {
+		if err := d.UpsertChannelProfile(model.ChannelProfile{ChannelID: job.channelID, Platform: "twitter"}); err != nil {
+			t.Fatal(err)
+		}
+		if job.followed {
+			if err := d.FollowChannel(job.channelID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := d.RequestProfileJob(job.channelID, job.requestedAt); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.ExecRaw(`UPDATE profile_jobs SET requested_at_ms = $1, attempts = $2 WHERE channel_id = $3`,
+			job.requestedAt, job.attempts, job.channelID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got []string
+	for range 2 {
+		claimed, err := d.ClaimProfileJobs(LeaseOptions{Owner: "sample-worker", NowMs: 5000, Limit: 2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, job := range claimed {
+			got = append(got, job.ChannelID)
+		}
+	}
+	want := []string{"twitter_sample_refresh", "twitter_sample_followed_retry", "twitter_sample_backlog", "twitter_sample_retry"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("claim order = %v, want %v", got, want)
+	}
+}
+
 func TestProfileJobPendingQueriesUsePartialIndex(t *testing.T) {
 	d := openWritableTestDB(t)
 	planTx, err := d.conn.Begin()
@@ -393,10 +439,7 @@ func TestProfileJobPendingQueriesUsePartialIndex(t *testing.T) {
 			if !strings.Contains(plan, "idx_profile_jobs_claim") {
 				t.Fatalf("pending profile plan = %s", plan)
 			}
-			if strings.Contains(plan, "Sort") {
-				t.Fatalf("pending profile query sorts outside its index = %s", plan)
-			}
-			if strings.Contains(plan, "Seq Scan on profile_jobs") && !strings.Contains(plan, "idx_profile_jobs_claim") {
+			if strings.Contains(plan, "Seq Scan on profile_jobs") {
 				t.Fatalf("pending profile query scans the table = %s", plan)
 			}
 		})

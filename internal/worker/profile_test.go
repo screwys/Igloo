@@ -331,6 +331,45 @@ func TestProfileJobWorkerRetriesTwitterNotFoundWithoutHidingObservedIdentity(t *
 	}
 }
 
+func TestProfileJobTwitterNotFoundOutlastsOutage(t *testing.T) {
+	for _, followed := range []bool{false, true} {
+		database := newTestWorkerDB(t)
+		const channelID = "twitter_sample_missing"
+		seedFeedProfileJob(t, database, channelID, "sample_missing", "Observed Name")
+		if followed {
+			if err := database.FollowChannel(channelID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		manager := &Manager{db: database, cfg: testCfg(t.TempDir())}
+		fetch := func(context.Context, string) (*fetchprofile.Profile, error) {
+			return nil, fetchprofile.ErrNotFound
+		}
+		var waited time.Duration
+		for range profileJobMaxAttempts {
+			if !manager.processProfileJobBatch(context.Background(), fetch) {
+				t.Fatal("profile job was not claimed")
+			}
+			job, err := database.GetProfileJob(channelID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if job.NextAttemptAt != nil {
+				waited += time.Until(*job.NextAttemptAt)
+			}
+			if err := database.ExecRaw(`UPDATE profile_jobs SET next_attempt_at_ms = 0`); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if waited < 24*time.Hour {
+			t.Errorf("followed=%v: attempts span %s, want at least a day", followed, waited)
+		}
+		if pending := manager.processProfileJobBatch(context.Background(), fetch); pending != followed {
+			t.Errorf("followed=%v: still pending after the last attempt = %v", followed, pending)
+		}
+	}
+}
+
 func TestProfileJobPublishesMetadataAndAvatarWhileBannerRetries(t *testing.T) {
 	stateRoot := t.TempDir()
 	database := newTestWorkerDBAt(t, stateRoot)

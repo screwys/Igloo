@@ -23,6 +23,7 @@ const (
 	profileJobBatchSize      = 4
 	profileJobInitialBackoff = time.Minute
 	profileJobMaxBackoff     = 6 * time.Hour
+	profileJobMissingBackoff = time.Hour
 	profileJobMaxAttempts    = 8
 )
 
@@ -355,9 +356,16 @@ func (m *Manager) retryProfileJob(job model.ProfileJob, cause error, now time.Ti
 		}
 		return
 	}
-	delay := profileJobRetryDelay(job.Attempts + 1)
+	// fxtwitter reports real accounts as missing while it is failing, so a miss
+	// waits out an outage and never ends the job of a followed channel.
+	missing := errors.Is(cause, fetchprofile.ErrNotFound)
+	initial := profileJobInitialBackoff
+	if missing {
+		initial = profileJobMissingBackoff
+	}
+	delay := profileJobRetryDelay(initial, job.Attempts+1)
 	message := download.RedactText(cause.Error())
-	if job.Attempts+1 >= profileJobMaxAttempts {
+	if job.Attempts+1 >= profileJobMaxAttempts && (!missing || !m.db.IsChannelFollowed(job.ChannelID)) {
 		if err := m.db.FailProfileJob(job, message, now.UnixMilli()); err != nil {
 			log.Printf("[profile] FailProfileJob %s: %v", job.ChannelID, err)
 			return
@@ -372,11 +380,11 @@ func (m *Manager) retryProfileJob(job model.ProfileJob, cause error, now time.Ti
 	log.Printf("[profile] retry %s in %s: %s", job.ChannelID, delay, message)
 }
 
-func profileJobRetryDelay(attempt int) time.Duration {
+func profileJobRetryDelay(initial time.Duration, attempt int) time.Duration {
 	if attempt < 1 {
 		attempt = 1
 	}
-	delay := profileJobInitialBackoff
+	delay := initial
 	for i := 1; i < attempt && delay < profileJobMaxBackoff; i++ {
 		delay *= 2
 		if delay > profileJobMaxBackoff {

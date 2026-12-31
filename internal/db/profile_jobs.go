@@ -15,13 +15,41 @@ const (
 	defaultProfileJobLease            = 15 * time.Minute
 )
 
+// Newest request first, except that a retry for an account nobody follows waits
+// behind every first attempt, so failing lookups cannot hold up a long queue.
+// Each branch reads its own first rows, which contain the first rows of the
+// combined order without sorting the queue.
 const profileJobClaimCandidatesSQL = `
+	WITH candidates AS (
+		(SELECT job.channel_id, FALSE AS deferred, job.requested_at_ms
+		FROM channel_follows follow
+		CROSS JOIN LATERAL (
+			SELECT channel_id, requested_at_ms
+			FROM profile_jobs
+			WHERE channel_id = follow.channel_id
+			  AND requested_revision > completed_revision
+			  AND next_attempt_at_ms <= $1
+			  AND (lease_owner = '' OR lease_until_ms <= $2)
+			LIMIT 1
+		) job
+		ORDER BY job.requested_at_ms DESC, job.channel_id
+		LIMIT $3)
+		UNION
+		(SELECT pj.channel_id,
+		       pj.attempts > 0 AND NOT EXISTS (
+		         SELECT 1 FROM channel_follows follow WHERE follow.channel_id = pj.channel_id
+		       ),
+		       pj.requested_at_ms
+		FROM profile_jobs pj
+		WHERE pj.requested_revision > pj.completed_revision
+		  AND pj.next_attempt_at_ms <= $1
+		  AND (pj.lease_owner = '' OR pj.lease_until_ms <= $2)
+		ORDER BY (pj.attempts > 0), pj.requested_at_ms DESC, pj.channel_id
+		LIMIT $3)
+	)
 	SELECT channel_id
-	FROM profile_jobs
-	WHERE requested_revision > completed_revision
-	  AND next_attempt_at_ms <= $1
-	  AND (lease_owner = '' OR lease_until_ms <= $2)
-	ORDER BY requested_at_ms DESC, channel_id
+	FROM candidates
+	ORDER BY deferred, requested_at_ms DESC, channel_id
 	LIMIT $3`
 
 const profileJobNextDelaySQL = `
