@@ -1191,10 +1191,10 @@ func TestInstagramUsesOwnGlobalSchedulerSettings(t *testing.T) {
 	if got := manager.platformFetchDelay(channel.Platform); got != 7*time.Second {
 		t.Fatalf("instagram fetch delay = %s, want 7s", got)
 	}
-	if got := manager.getChannelMaxVideos(channel); got != 45 {
+	if got, err := manager.getChannelMaxVideos(channel); err != nil || got != 45 {
 		t.Fatalf("instagram max videos = %d, want 45", got)
 	}
-	if got := manager.getChannelRepostMaxVideos(channel); got != 13 {
+	if got, err := manager.getChannelRepostMaxVideos(channel); err != nil || got != 13 {
 		t.Fatalf("instagram repost max videos = %d, want 13", got)
 	}
 }

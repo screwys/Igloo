@@ -1,11 +1,15 @@
 package db
 
 import (
+	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	dbquery "github.com/screwys/igloo/internal/db/query"
 )
 
 type DownloadLane string
@@ -518,25 +522,6 @@ func reconcileVideoOwnerTx(tx *sql.Tx, item VideoDesire, sourceComponent string)
 	return false, queueStatus, canonicalOwner, nil
 }
 
-func queryAssetFileKeysTx(tx *sql.Tx, query string, args ...any) ([]string, error) {
-	rows, err := tx.Query(bind(query), args...)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	var keys []string
-	for rows.Next() {
-		var key string
-		if err := rows.Scan(&key); err != nil {
-			return nil, err
-		}
-		if key = strings.TrimSpace(key); key != "" {
-			keys = append(keys, key)
-		}
-	}
-	return keys, rows.Err()
-}
-
 func isReadyVideoTx(tx *sql.Tx, videoID string) (bool, error) {
 	var ready bool
 	err := tx.QueryRow(bind(`
@@ -867,13 +852,6 @@ func (db *DB) RenewDownloadWorkLease(videoID, owner string, nowMs int64, lease t
 	})
 }
 
-func (db *DB) videoRetentionCutoffs(nowMs int64) (int64, int64) {
-	if nowMs <= 0 {
-		nowMs = time.Now().UnixMilli()
-	}
-	return nowMs - (24 * time.Hour).Milliseconds(), db.StoryCutoffMs(nowMs)
-}
-
 const collectibleVideoWhereSQL = `
 	COALESCE(v.owner_kind, '') != 'tweet'
 	AND NOT EXISTS (SELECT 1 FROM web_video_streams streamed WHERE streamed.video_id = v.video_id)
@@ -895,10 +873,13 @@ func (db *DB) MaintainVideoRetention(nowMs int64) (int, error) {
 	if nowMs <= 0 {
 		nowMs = time.Now().UnixMilli()
 	}
-	tempCutoffMs, storyCutoffMs := db.videoRetentionCutoffs(nowMs)
-	var retiredKeys []string
+	storiesWindowHours, err := db.ReadIntSetting("stories_window_hours")
+	if err != nil {
+		return 0, err
+	}
+	tempCutoffMs, storyCutoffMs := nowMs-(24*time.Hour).Milliseconds(), storyCutoffMs(nowMs, storiesWindowHours)
 	collected := 0
-	err := db.WithWrite(func(tx *sql.Tx) error {
+	err = db.WithWrite(func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`DELETE FROM web_video_streams WHERE observed_at_ms < $1
 			AND NOT EXISTS (SELECT 1 FROM watch_history history WHERE history.video_id = web_video_streams.video_id)`, tempCutoffMs); err != nil {
 			return err
@@ -1024,6 +1005,7 @@ func (db *DB) MaintainVideoRetention(nowMs int64) (int, error) {
 			ownerKind string
 		}
 		var collectible []collectibleVideo
+		collectibleIDs := []string{}
 		for rows.Next() {
 			var item collectibleVideo
 			if err := rows.Scan(&item.videoID, &item.ownerKind); err != nil {
@@ -1031,6 +1013,7 @@ func (db *DB) MaintainVideoRetention(nowMs int64) (int, error) {
 				return err
 			}
 			collectible = append(collectible, item)
+			collectibleIDs = append(collectibleIDs, item.videoID)
 		}
 		if err := rows.Err(); err != nil {
 			_ = rows.Close()
@@ -1039,18 +1022,14 @@ func (db *DB) MaintainVideoRetention(nowMs int64) (int, error) {
 		if err := rows.Close(); err != nil {
 			return err
 		}
+		ownerIDs, err := json.Marshal(collectibleIDs)
+		if err != nil {
+			return err
+		}
+		if err := dbquery.New(tx).QueueUnfollowVideoFiles(context.Background(), ownerIDs); err != nil {
+			return err
+		}
 		for _, item := range collectible {
-			keys, err := queryAssetFileKeysTx(tx, `
-				SELECT DISTINCT current.file_path
-				FROM assets a
-				JOIN media_objects current ON current.object_id = a.object_id
-				WHERE a.owner_kind = $1 AND a.owner_id = $2
-				  AND current.published_revision > 0 AND current.file_path != ''
-			`, item.ownerKind, item.videoID)
-			if err != nil {
-				return err
-			}
-			retiredKeys = append(retiredKeys, keys...)
 			if _, err := tx.Exec(`
 				DELETE FROM assets
 				WHERE owner_kind = $1 AND owner_id = $2
@@ -1075,6 +1054,5 @@ func (db *DB) MaintainVideoRetention(nowMs int64) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	db.removeRetiredCanonicalFiles(retiredKeys, nil)
 	return collected, nil
 }

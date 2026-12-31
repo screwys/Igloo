@@ -78,13 +78,14 @@ func TestPruneXMediaRetentionUsesAssetsAndKeepsProtectedItems(t *testing.T) {
 	if result.SourcesScanned != 1 || result.SourcesOverLimit != 1 || result.ProtectedItems != 2 || result.KeptItems != 2 || result.PrunedItems != 2 {
 		t.Fatalf("unexpected retention result: %+v", result)
 	}
-	if result.AssetsPruned != 3 || result.FileRemoval.Removed != 2 {
+	if result.AssetsPruned != 3 || result.CandidateFiles != 2 {
 		t.Fatalf("unexpected canonical retention writes: %+v", result)
 	}
 	wantBytes := int64(len("sample_tweet_prune-body") + len("sample_quote_prune-body"))
-	if result.CandidateFileBytes != wantBytes || result.FileRemoval.RemovedBytes != wantBytes {
-		t.Fatalf("removed bytes = candidate %d actual %d, want %d", result.CandidateFileBytes, result.FileRemoval.RemovedBytes, wantBytes)
+	if result.CandidateFileBytes != wantBytes {
+		t.Fatalf("candidate bytes = %d, want %d", result.CandidateFileBytes, wantBytes)
 	}
+	drainUnfollowCleanup(t, d)
 
 	for _, ownerID := range []string{"sample_tweet_prune", "sample_quote_prune", "sample_tweet_queued_prune"} {
 		asset := readXRetentionAsset(t, d, ownerID)
@@ -136,7 +137,7 @@ func TestPruneXMediaRetentionKeepsQuoteSharedByRetainedParent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PruneXMediaRetentionForChannel: %v", err)
 	}
-	if result.PrunedItems != 1 || result.AssetsPruned != 0 || result.FileRemoval.Removed != 0 {
+	if result.PrunedItems != 1 || result.AssetsPruned != 0 || result.CandidateFiles != 0 {
 		t.Fatalf("shared quote was treated as exclusively pruned: %+v", result)
 	}
 	asset := readXRetentionAsset(t, d, newest.QuoteTweetID)
@@ -166,7 +167,7 @@ func TestPruneXMediaRetentionKeepsLikedQuoteOwner(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PruneXMediaRetentionForChannel: %v", err)
 	}
-	if result.PrunedItems != 1 || result.AssetsPruned != 0 || result.FileRemoval.Removed != 0 {
+	if result.PrunedItems != 1 || result.AssetsPruned != 0 || result.CandidateFiles != 0 {
 		t.Fatalf("liked quote owner was pruned: %+v", result)
 	}
 	asset := readXRetentionAsset(t, d, oldest.QuoteTweetID)

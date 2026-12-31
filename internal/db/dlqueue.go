@@ -54,15 +54,6 @@ func (db *DB) UpdateChannelChecked(channelID string) error {
 	})
 }
 
-func (db *DB) DeleteVideoWithFile(videoID string) error {
-	keys, err := db.DeleteVideoAssetsTx(videoID)
-	if err != nil {
-		return err
-	}
-	db.removeRetiredCanonicalFiles(keys, nil)
-	return nil
-}
-
 func (db *DB) GetPinnedVideos() ([]model.Video, error) {
 	return db.queryTempVideosByPin(true)
 }

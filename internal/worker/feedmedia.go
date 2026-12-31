@@ -56,7 +56,6 @@ func (m *Manager) processContentAsset(ctx context.Context, asset db.Asset, workL
 		m.failContentAsset(asset, fmt.Errorf("platform disabled: twitter"))
 		return
 	}
-	oldPath := asset.FilePath
 	bulkLane := mediaLaneForDownloadWork(workLane)
 	if !m.externalWorkAllowed(time.Now()) {
 		m.releaseContentAsset(asset)
@@ -92,11 +91,6 @@ func (m *Manager) processContentAsset(ctx context.Context, asset db.Asset, workL
 			log.Printf("[feedmedia] CompleteAssetDownload %s: %v", asset.AssetID, err)
 		}
 		return
-	}
-	if oldPath != "" && oldPath != key {
-		if _, err := m.db.RemoveAssetFileIfUnreferenced(oldPath); err != nil {
-			log.Printf("[feedmedia] remove replaced file %s: %v", oldPath, err)
-		}
 	}
 	m.EmitFeed("feed_media", fmt.Sprintf("Downloaded %s for %s", asset.AssetKind, asset.OwnerID), "done")
 }

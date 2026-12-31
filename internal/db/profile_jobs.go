@@ -604,6 +604,22 @@ func (db *DB) CompleteProfileJob(job model.ProfileJob, profile model.ChannelProf
 		}
 		for _, kind := range []string{"avatar", "banner"} {
 			sourceURL := profileAssetSource(profile, kind)
+			replacement, replaced := prepared[kind]
+			if sourceURL != "" && !replaced {
+				continue
+			}
+			if _, err := tx.Exec(`
+				INSERT INTO unfollow_cleanup_files (file_path)
+				SELECT current.file_path
+				FROM assets a
+				JOIN media_objects current ON current.object_id = a.object_id
+				WHERE a.asset_kind = $1 AND a.owner_kind = 'channel'
+				  AND a.owner_id = $2 AND a.media_index = 0
+				  AND current.published_revision > 0 AND current.file_path != ''
+				ON CONFLICT DO NOTHING
+			`, kind, profile.ChannelID); err != nil {
+				return err
+			}
 			if sourceURL == "" {
 				if _, err := tx.Exec(`
 					DELETE FROM assets
@@ -614,10 +630,8 @@ func (db *DB) CompleteProfileJob(job model.ProfileJob, profile model.ChannelProf
 				}
 				continue
 			}
-			if replacement, ok := prepared[kind]; ok {
-				if err := upsertAssetTx(tx, replacement); err != nil {
-					return err
-				}
+			if err := upsertAssetTx(tx, replacement); err != nil {
+				return err
 			}
 		}
 		stored = true

@@ -5,6 +5,8 @@ package settings
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 )
 
 // DearrowModeValues is the allow-list for the dearrow_mode setting.
@@ -253,6 +255,28 @@ var WebStartingPages = map[string]bool{
 	"liked":     true,
 	"bookmarks": true,
 	"channels":  true,
+}
+
+// IntValue interprets a stored setting, using its default when the stored value
+// is absent or not a number.
+func IntValue(key, raw string) int {
+	if n, err := strconv.Atoi(raw); err == nil {
+		return n
+	}
+	return IntDefault(key)
+}
+
+// BoolValue interprets a stored setting, using its default when the stored
+// value is absent or not a boolean.
+func BoolValue(key, raw string) bool {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "1", "true", "yes", "on":
+		return true
+	case "0", "false", "no", "off":
+		return false
+	}
+	def, _ := Defaults[key].(bool)
+	return def
 }
 
 // IntDefault returns the default integer value for key, or 0 if unset.

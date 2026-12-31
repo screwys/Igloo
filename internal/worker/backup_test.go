@@ -104,25 +104,25 @@ func TestBackupKeepCountClampsSetting(t *testing.T) {
 	}()
 	m := NewManager(database, testCfg(dataDir))
 
-	if got := m.backupKeepCount(); got != 5 {
+	if got, err := m.backupKeepCount(); err != nil || got != 5 {
 		t.Fatalf("default keep count = %d, want 5", got)
 	}
 	if err := database.SetSetting("backup_keep_count", "0"); err != nil {
 		t.Fatalf("set low keep count: %v", err)
 	}
-	if got := m.backupKeepCount(); got != 1 {
+	if got, err := m.backupKeepCount(); err != nil || got != 1 {
 		t.Fatalf("low keep count = %d, want 1", got)
 	}
 	if err := database.SetSetting("backup_keep_count", "9"); err != nil {
 		t.Fatalf("set high keep count: %v", err)
 	}
-	if got := m.backupKeepCount(); got != 5 {
+	if got, err := m.backupKeepCount(); err != nil || got != 5 {
 		t.Fatalf("high keep count = %d, want 5", got)
 	}
 	if err := database.SetSetting("backup_keep_count", "3"); err != nil {
 		t.Fatalf("set keep count: %v", err)
 	}
-	if got := m.backupKeepCount(); got != 3 {
+	if got, err := m.backupKeepCount(); err != nil || got != 3 {
 		t.Fatalf("keep count = %d, want 3", got)
 	}
 }

@@ -3,6 +3,8 @@ package db
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -10,17 +12,22 @@ import (
 	"github.com/screwys/igloo/internal/settings"
 )
 
-// IntSetting reads an integer setting from the DB, falling back to
-// settings.Defaults[key] when the row is absent or unparseable. This is the
-// canonical way for backend code to read a defaulted int setting.
+// IntSetting reads an integer setting for display or pacing, falling back to
+// settings.Defaults[key] even when the read fails. Code that deletes stored
+// content by a setting must use ReadIntSetting.
 func (db *DB) IntSetting(key string) int {
+	v, _ := db.GetSetting(key, "")
+	return settings.IntValue(key, v)
+}
+
+// ReadIntSetting reads an integer setting, using settings.Defaults[key] when the
+// row is absent or unparseable and reporting a failed read as an error.
+func (db *DB) ReadIntSetting(key string) (int, error) {
 	v, err := db.GetSetting(key, "")
-	if err == nil && v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			return n
-		}
+	if err != nil {
+		return 0, fmt.Errorf("read setting %s: %w", key, err)
 	}
-	return settings.IntDefault(key)
+	return settings.IntValue(key, v), nil
 }
 
 // FloatSetting reads a float setting from the DB, falling back to fallback when
@@ -36,21 +43,10 @@ func (db *DB) FloatSetting(key string, fallback float64) float64 {
 }
 
 // BoolSetting reads a boolean setting from the DB, falling back to
-// settings.Defaults[key] when the row is absent or unparseable.
+// settings.Defaults[key] when the row is absent, unparseable or unreadable.
 func (db *DB) BoolSetting(key string) bool {
-	v, err := db.GetSetting(key, "")
-	if err == nil && strings.TrimSpace(v) != "" {
-		switch strings.ToLower(strings.TrimSpace(v)) {
-		case "1", "true", "yes", "on":
-			return true
-		case "0", "false", "no", "off":
-			return false
-		}
-	}
-	if def, ok := settings.Defaults[key].(bool); ok {
-		return def
-	}
-	return false
+	v, _ := db.GetSetting(key, "")
+	return settings.BoolValue(key, v)
 }
 
 func NormalizeMomentsTab(raw string) string {
@@ -109,31 +105,34 @@ func (db *DB) MomentsIncludeRepostsEnabled() bool {
 	return db.BoolSetting("moments_include_reposts_default")
 }
 
-func (db *DB) MomentsIncludeRepostsForChannel(channelID string) bool {
-	if !db.MomentsIncludeRepostsEnabled() {
-		return false
-	}
-	return db.channelIncludeRepostsEnabled(channelID)
+func (db *DB) MomentsIncludeRepostsForChannel(channelID string) (bool, error) {
+	return db.introducedVideosEnabled("moments_include_reposts_default", channelID)
 }
 
 func (db *DB) InstagramIncludeTaggedEnabled() bool {
 	return db.BoolSetting("instagram_include_tagged_default")
 }
 
-func (db *DB) InstagramIncludeTaggedForChannel(channelID string) bool {
-	if !db.InstagramIncludeTaggedEnabled() {
-		return false
-	}
-	return db.channelIncludeRepostsEnabled(channelID)
+func (db *DB) InstagramIncludeTaggedForChannel(channelID string) (bool, error) {
+	return db.introducedVideosEnabled("instagram_include_tagged_default", channelID)
 }
 
-func (db *DB) channelIncludeRepostsEnabled(channelID string) bool {
-	var raw sql.NullInt64
-	err := db.reader().QueryRow(`SELECT include_reposts FROM channel_settings WHERE channel_id = ?`, channelID).Scan(&raw)
-	if err != nil || !raw.Valid {
-		return true
+// introducedVideosEnabled combines a global switch with the channel override.
+// Turning either off retires the stored videos, so a failed read is an error.
+func (db *DB) introducedVideosEnabled(key, channelID string) (bool, error) {
+	v, err := db.GetSetting(key, "")
+	if err != nil {
+		return false, fmt.Errorf("read setting %s: %w", key, err)
 	}
-	return raw.Int64 != 0
+	if !settings.BoolValue(key, v) {
+		return false, nil
+	}
+	var raw sql.NullInt64
+	err = db.reader().QueryRow(`SELECT include_reposts FROM channel_settings WHERE channel_id = ?`, channelID).Scan(&raw)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, err
+	}
+	return !raw.Valid || raw.Int64 != 0, nil
 }
 
 // GetSetting returns a setting value, or fallback if not found or empty.

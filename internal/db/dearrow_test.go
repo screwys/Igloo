@@ -75,6 +75,7 @@ func TestSetDearrowData_RoundTrip(t *testing.T) {
 	if err := d.SetDearrowData("vid1", &title, &titleCasual, &thumbPath, 1_700_000_100_000); err != nil {
 		t.Fatalf("SetDearrowData: %v", err)
 	}
+	drainUnfollowCleanup(t, d)
 
 	got, err := d.GetVideo("vid1")
 	if err != nil {

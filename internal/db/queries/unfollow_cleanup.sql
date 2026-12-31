@@ -81,6 +81,11 @@ DELETE FROM unfollow_cleanup_items WHERE ctid IN (
 -- name: FinishUnfollowCleanup :exec
 DELETE FROM unfollow_cleanup_jobs WHERE channel_id = $1 AND requested_at_ms = $2;
 
+-- name: QueueRetiredFiles :exec
+INSERT INTO unfollow_cleanup_files (file_path)
+SELECT jsonb_array_elements_text(sqlc.arg(file_paths)::jsonb)
+ON CONFLICT DO NOTHING;
+
 -- name: NextUnfollowCleanupFiles :many
 SELECT file_path FROM unfollow_cleanup_files ORDER BY file_path LIMIT $1;
 

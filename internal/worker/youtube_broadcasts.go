@@ -119,7 +119,10 @@ func (m *Manager) processYouTubeBroadcastCheck(ctx context.Context, channel mode
 	if settings, err := m.db.GetChannelSettings(channel.ChannelID); err == nil && settings != nil {
 		includeMemberOnly = settings.IncludeMemberOnly
 	}
-	_, err := m.checkYouTubeBroadcasts(ctx, channel, m.getChannelMaxVideos(channel), includeMemberOnly)
+	limit, err := m.getChannelMaxVideos(channel)
+	if err == nil {
+		_, err = m.checkYouTubeBroadcasts(ctx, channel, limit, includeMemberOnly)
+	}
 	m.ReportExternalResult(err)
 	m.recordDownloadPlatformBackoff("youtube", download.ClassifyFailure(err, nil, 0), err)
 	if err != nil {

@@ -2,6 +2,7 @@
 package storagemaintenance
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -32,6 +33,9 @@ type report struct {
 	MediaDir   string `json:"media_dir"`
 	DurationMs int64  `json:"duration_ms"`
 	Result     any    `json:"result"`
+	// FilesRemoved counts files this command deleted; a running server removes
+	// files from the same queue.
+	FilesRemoved int `json:"files_removed"`
 }
 
 func parseOptions(args []string) (options, error) {
@@ -126,8 +130,20 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	mode := "dry_run"
+	filesRemoved := 0
 	if opts.Apply {
 		mode = "applied"
+		for {
+			n, err := store.RemoveRetiredFiles(context.Background())
+			filesRemoved += n
+			if err != nil {
+				_, _ = fmt.Fprintf(stderr, "storage maintenance: remove files: %v\n", err)
+				return 1
+			}
+			if n == 0 {
+				break
+			}
+		}
 	}
 	out := report{
 		Mode:       mode,
@@ -137,6 +153,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		MediaDir:   layout.MediaRoot(),
 		DurationMs: time.Since(started).Milliseconds(),
 		Result:     result,
+
+		FilesRemoved: filesRemoved,
 	}
 	if opts.JSON {
 		enc := json.NewEncoder(stdout)
@@ -164,6 +182,7 @@ func formatText(r report) string {
 	default:
 		fmt.Fprintf(&b, "result=%v\n", result)
 	}
+	fmt.Fprintf(&b, "files_removed=%d\n", r.FilesRemoved)
 	fmt.Fprintf(&b, "duration_ms=%d\n", r.DurationMs)
 	return b.String()
 }
@@ -176,18 +195,5 @@ func formatXMediaRetention(b *strings.Builder, result db.XMediaRetentionResult) 
 	fmt.Fprintf(b, "limit=%d limit_reached=%t retention_limit=%s\n", result.Limit, result.LimitReached, limit)
 	fmt.Fprintf(b, "sources_scanned=%d sources_over_limit=%d protected_items=%d kept_items=%d pruned_items=%d\n",
 		result.SourcesScanned, result.SourcesOverLimit, result.ProtectedItems, result.KeptItems, result.PrunedItems)
-	fmt.Fprintf(b, "assets_pruned=%d candidate_file_bytes=%d\n", result.AssetsPruned, result.CandidateFileBytes)
-	formatRemoval(b, result.FileRemoval)
-}
-
-func formatRemoval(b *strings.Builder, result db.DataFileRemovalResult) {
-	fmt.Fprintf(b, "file_removal: considered=%d removed=%d removed_bytes=%d still_referenced=%d missing=%d remove_errors=%d invalid_or_empty=%d duplicate_requests=%d\n",
-		result.Considered,
-		result.Removed,
-		result.RemovedBytes,
-		result.StillReferenced,
-		result.Missing,
-		result.RemoveErrors,
-		result.InvalidOrEmpty,
-		result.DuplicateRequests)
+	fmt.Fprintf(b, "assets_pruned=%d candidate_files=%d candidate_file_bytes=%d\n", result.AssetsPruned, result.CandidateFiles, result.CandidateFileBytes)
 }

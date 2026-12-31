@@ -72,7 +72,11 @@ func (m *Manager) tryBackup(ctx context.Context) {
 		return
 	}
 
-	if err := m.pruneBackups(backupCtx, dir, m.backupKeepCount()); err != nil {
+	keepCount, err := m.backupKeepCount()
+	if err == nil {
+		err = m.pruneBackups(backupCtx, dir, keepCount)
+	}
+	if err != nil {
 		slog.Error("backup: prune failed", "err", err)
 		m.setStatus("backup", WorkerStatus{Name: "backup", Running: true, LastRunAt: time.Now(), Error: err.Error()})
 		m.Emit("backup", "backup failed: "+err.Error(), "error")
@@ -195,8 +199,9 @@ func (m *Manager) createBackup(ctx context.Context, dir string) error {
 	})
 }
 
-func (m *Manager) backupKeepCount() int {
-	return settings.ClampBackupKeepCount(m.db.IntSetting("backup_keep_count"))
+func (m *Manager) backupKeepCount() (int, error) {
+	n, err := m.db.ReadIntSetting("backup_keep_count")
+	return settings.ClampBackupKeepCount(n), err
 }
 
 func (m *Manager) pruneBackups(ctx context.Context, dir string, keepCount int) error {

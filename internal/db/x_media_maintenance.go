@@ -1,22 +1,15 @@
 package db
 
 import (
+	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
-)
 
-type DataFileRemovalResult struct {
-	Considered        int   `json:"considered"`
-	Removed           int   `json:"removed"`
-	RemovedBytes      int64 `json:"removed_bytes"`
-	StillReferenced   int   `json:"still_referenced"`
-	Missing           int   `json:"missing"`
-	RemoveErrors      int   `json:"remove_errors"`
-	InvalidOrEmpty    int   `json:"invalid_or_empty"`
-	DuplicateRequests int   `json:"duplicate_requests"`
-}
+	dbquery "github.com/screwys/igloo/internal/db/query"
+)
 
 type XMediaRetentionOptions struct {
 	NowMs          int64 `json:"now_ms"`
@@ -26,19 +19,19 @@ type XMediaRetentionOptions struct {
 }
 
 type XMediaRetentionResult struct {
-	DryRun             bool                  `json:"dry_run"`
-	Limit              int                   `json:"limit"`
-	RetentionLimit     int                   `json:"retention_limit"`
-	LimitReached       bool                  `json:"limit_reached"`
-	SourcesScanned     int                   `json:"sources_scanned"`
-	SourcesOverLimit   int                   `json:"sources_over_limit"`
-	ProtectedItems     int                   `json:"protected_items"`
-	KeptItems          int                   `json:"kept_items"`
-	PrunedItems        int                   `json:"pruned_items"`
-	AssetsPruned       int                   `json:"assets_pruned"`
-	AssetsRestored     int                   `json:"assets_restored"`
-	CandidateFileBytes int64                 `json:"candidate_file_bytes"`
-	FileRemoval        DataFileRemovalResult `json:"file_removal"`
+	DryRun             bool  `json:"dry_run"`
+	Limit              int   `json:"limit"`
+	RetentionLimit     int   `json:"retention_limit"`
+	LimitReached       bool  `json:"limit_reached"`
+	SourcesScanned     int   `json:"sources_scanned"`
+	SourcesOverLimit   int   `json:"sources_over_limit"`
+	ProtectedItems     int   `json:"protected_items"`
+	KeptItems          int   `json:"kept_items"`
+	PrunedItems        int   `json:"pruned_items"`
+	AssetsPruned       int   `json:"assets_pruned"`
+	AssetsRestored     int   `json:"assets_restored"`
+	CandidateFiles     int   `json:"candidate_files"`
+	CandidateFileBytes int64 `json:"candidate_file_bytes"`
 }
 
 type xRetentionSource struct {
@@ -151,7 +144,10 @@ func (db *DB) PruneXMediaRetention(opts XMediaRetentionOptions) (XMediaRetention
 		return result, err
 	}
 	if !opts.DryRun {
-		feedLimit := db.IntSetting("media_download_limit_default")
+		feedLimit, err := db.ReadIntSetting("media_download_limit_default")
+		if err != nil {
+			return result, err
+		}
 		if feedLimit < 1 {
 			feedLimit = 1
 		}
@@ -309,7 +305,10 @@ func (db *DB) xRetainedMediaOwnerSetForFeedDays(nowMs int64, followedOverride in
 		return retained, nil
 	}
 
-	feedLimit := db.IntSetting("media_download_limit_default")
+	feedLimit, err := db.ReadIntSetting("media_download_limit_default")
+	if err != nil {
+		return nil, err
+	}
 	if feedLimit < 1 {
 		feedLimit = 1
 	}
@@ -542,7 +541,10 @@ func (db *DB) addCandidateServerXMediaOwners(retained, candidates map[string]str
 		}
 		_ = rows.Close()
 	}
-	feedLimit := db.IntSetting("media_download_limit_default")
+	feedLimit, err := db.ReadIntSetting("media_download_limit_default")
+	if err != nil {
+		return err
+	}
 	if feedLimit < 1 {
 		feedLimit = 1
 	}
@@ -660,10 +662,11 @@ func (db *DB) reconcileXMediaOwnerSet(result XMediaRetentionResult, retained map
 		}
 	}
 	candidates = ownersOutsideSet(candidates, retained)
-	pathSizes, bytes, err := db.xContentAssetPaths(candidates)
+	files, bytes, err := db.xContentAssetFiles(candidates)
 	if err != nil {
 		return result, err
 	}
+	result.CandidateFiles += files
 	result.CandidateFileBytes += bytes
 	if result.DryRun || len(candidates) == 0 {
 		return result, nil
@@ -673,7 +676,6 @@ func (db *DB) reconcileXMediaOwnerSet(result XMediaRetentionResult, retained map
 		return result, err
 	}
 	result.AssetsPruned += pruned
-	db.removeXContentPaths(pathSizes, &result.FileRemoval)
 	return result, nil
 }
 
@@ -858,7 +860,7 @@ func (db *DB) xMediaRetentionWindowAndBoundary(channelID string, limit, boundary
 	return retained, displaced, rows.Err()
 }
 
-func (db *DB) xContentAssetPaths(ownerIDs []string) (map[string]int64, int64, error) {
+func (db *DB) xContentAssetFiles(ownerIDs []string) (int, int64, error) {
 	seen := map[string]int64{}
 	for _, chunk := range stringChunks(uniqueStrings(ownerIDs), 400) {
 		rows, err := db.conn.Query(bind(`
@@ -871,14 +873,14 @@ func (db *DB) xContentAssetPaths(ownerIDs []string) (map[string]int64, int64, er
 			GROUP BY mo.file_path
 		`), stringsToAny(chunk)...)
 		if err != nil {
-			return nil, 0, err
+			return 0, 0, err
 		}
 		for rows.Next() {
 			var path string
 			var size int64
 			if err := rows.Scan(&path, &size); err != nil {
 				_ = rows.Close()
-				return nil, 0, err
+				return 0, 0, err
 			}
 			if size > seen[path] {
 				seen[path] = size
@@ -886,7 +888,7 @@ func (db *DB) xContentAssetPaths(ownerIDs []string) (map[string]int64, int64, er
 		}
 		if err := rows.Err(); err != nil {
 			_ = rows.Close()
-			return nil, 0, err
+			return 0, 0, err
 		}
 		_ = rows.Close()
 	}
@@ -894,32 +896,7 @@ func (db *DB) xContentAssetPaths(ownerIDs []string) (map[string]int64, int64, er
 	for _, path := range sortedInt64Keys(seen) {
 		total += seen[path]
 	}
-	return seen, total, nil
-}
-
-func (db *DB) removeXContentPaths(pathSizes map[string]int64, result *DataFileRemovalResult) {
-	for _, path := range sortedInt64Keys(pathSizes) {
-		result.Considered++
-		removed, err := db.RemoveAssetFileIfUnreferenced(path)
-		if err != nil {
-			result.RemoveErrors++
-			continue
-		}
-		if removed {
-			result.Removed++
-			result.RemovedBytes += pathSizes[path]
-			continue
-		}
-		var refs int
-		if err := db.conn.QueryRow(`
-			SELECT COUNT(*) FROM assets a JOIN media_objects mo ON mo.object_id = a.object_id
-			WHERE a.lifecycle_state = 'active' AND mo.file_path = $1 AND mo.published_revision > 0
-		`, path).Scan(&refs); err == nil && refs > 0 {
-			result.StillReferenced++
-		} else {
-			result.Missing++
-		}
-	}
+	return len(seen), total, nil
 }
 
 func (db *DB) markXContentAssetsPruned(ownerIDs []string, nowMs int64) (int, error) {
@@ -938,6 +915,13 @@ func (db *DB) markXContentAssetsPruned(ownerIDs []string, nowMs int64) (int, err
 }
 
 func markXContentAssetsPrunedTx(tx *sql.Tx, ownerIDs []string, nowMs int64) (int, error) {
+	owners, err := json.Marshal(ownerIDs)
+	if err != nil {
+		return 0, err
+	}
+	if err := dbquery.New(tx).QueueUnfollowTweetFiles(context.Background(), owners); err != nil {
+		return 0, err
+	}
 	res, err := tx.Exec(bind(`
 		UPDATE assets
 		SET lifecycle_state = 'pruned', revision = revision + 1, updated_at_ms = ?

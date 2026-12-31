@@ -146,6 +146,17 @@ func (q *Queries) NextUnfollowCleanupFiles(ctx context.Context, limit int32) ([]
 	return items, nil
 }
 
+const queueRetiredFiles = `-- name: QueueRetiredFiles :exec
+INSERT INTO unfollow_cleanup_files (file_path)
+SELECT jsonb_array_elements_text($1::jsonb)
+ON CONFLICT DO NOTHING
+`
+
+func (q *Queries) QueueRetiredFiles(ctx context.Context, filePaths json.RawMessage) error {
+	_, err := q.db.ExecContext(ctx, queueRetiredFiles, filePaths)
+	return err
+}
+
 const queueUnfollowCleanupItem = `-- name: QueueUnfollowCleanupItem :exec
 INSERT INTO unfollow_cleanup_items (channel_id, owner_kind, owner_id)
 VALUES ($1, $2, $3)

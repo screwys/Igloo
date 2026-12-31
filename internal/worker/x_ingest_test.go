@@ -719,13 +719,13 @@ func TestXFeedTimelineLimitUsesChannelMediaLimit(t *testing.T) {
 func TestXProfileHistoryLimitUsesSetting(t *testing.T) {
 	d := newTestWorkerDB(t)
 	m := &Manager{db: d}
-	if got := m.xProfileHistoryLimit(); got != 1000 {
+	if got, err := m.xProfileHistoryLimit(); err != nil || got != 1000 {
 		t.Fatalf("default X profile history limit = %d, want 1000", got)
 	}
 	if err := d.SetSetting("x_profile_history_limit", "1250"); err != nil {
 		t.Fatal(err)
 	}
-	if got := m.xProfileHistoryLimit(); got != 1250 {
+	if got, err := m.xProfileHistoryLimit(); err != nil || got != 1250 {
 		t.Fatalf("X profile history limit = %d, want 1250", got)
 	}
 }

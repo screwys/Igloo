@@ -59,7 +59,7 @@ func TestPruneXFeedSourceRetentionBoundsAttributionAndPreservesOtherRoots(t *tes
 	if result.SourcesScanned != 1 || result.SourcesOverLimit != 1 || result.ProtectedItems != 1 || result.KeptItems != 1 || result.PrunedItems != 4 {
 		t.Fatalf("unexpected source retention result: %+v", result)
 	}
-	if result.AssetsPruned != 1 || result.FileRemoval.Removed != 1 {
+	if result.AssetsPruned != 1 || result.CandidateFiles != 1 {
 		t.Fatalf("unexpected source asset pruning: %+v", result)
 	}
 
@@ -117,7 +117,7 @@ func TestPruneXChannelRetentionPreservesEnabledFeedSourceRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.PrunedItems != 1 || result.AssetsPruned != 0 || result.FileRemoval.Removed != 0 {
+	if result.PrunedItems != 1 || result.AssetsPruned != 0 || result.CandidateFiles != 0 {
 		t.Fatalf("feed-source root was pruned by channel retention: %+v", result)
 	}
 	if asset := readXRetentionAsset(t, d, "sample_channel_source_root"); asset.State != AssetStateReady {
@@ -177,6 +177,7 @@ func TestRestoreXMediaRetentionForChannelReactivatesOnlyWidenedStoredWindow(t *t
 	if _, err := d.PruneXMediaRetentionForChannel(channelID, XMediaRetentionOptions{NowMs: 3000}); err != nil {
 		t.Fatal(err)
 	}
+	drainUnfollowCleanup(t, d)
 	if asset := readXRetentionAsset(t, d, "sample_restore_old"); asset.State != AssetStatePruned {
 		t.Fatalf("old asset before widening = %+v", asset)
 	}
@@ -212,6 +213,7 @@ func TestRestoreXMediaForFeedWindowReactivatesRecentPrunedAssets(t *testing.T) {
 	if _, err := d.PruneXMediaRetentionForChannel(channelID, XMediaRetentionOptions{NowMs: nowMs}); err != nil {
 		t.Fatal(err)
 	}
+	drainUnfollowCleanup(t, d)
 	if asset := readXRetentionAsset(t, d, "sample_feed_restore_recent"); asset.State != AssetStatePruned {
 		t.Fatalf("asset before Android restore = %+v", asset)
 	}

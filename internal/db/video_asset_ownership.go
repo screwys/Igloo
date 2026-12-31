@@ -1,16 +1,17 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	dbquery "github.com/screwys/igloo/internal/db/query"
 	"github.com/screwys/igloo/internal/model"
 )
 
@@ -82,7 +83,7 @@ func (db *DB) storeCompletedVideo(video CompletedVideo, work *TempDownloadWork, 
 		video.MetadataJSON, instagramAccounts = sanitizeInstagramVideoMetadata(video.MetadataJSON)
 	}
 
-	prepared, newKeys, err := db.prepareCompletedVideoAssets(video, platform)
+	prepared, err := db.prepareCompletedVideoAssets(video, platform)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +96,6 @@ func (db *DB) storeCompletedVideo(video CompletedVideo, work *TempDownloadWork, 
 	if !hasPrimaryMedia {
 		return nil, fmt.Errorf("completed video %s has no primary media asset", video.VideoID)
 	}
-	var retiredKeys []string
 	var bookmarkArchive *TempDownloadBookmarkArchive
 	err = db.WithWrite(func(tx *sql.Tx) error {
 		origin := ""
@@ -113,11 +113,9 @@ func (db *DB) storeCompletedVideo(video CompletedVideo, work *TempDownloadWork, 
 		if err := observeInstagramVideoAccountsTx(tx, video.ChannelID, instagramAccounts, time.Now().UnixMilli()); err != nil {
 			return err
 		}
-		var err error
-		retiredKeys, err = replaceVideoAssetsTx(
+		if err := replaceVideoAssetsTx(
 			tx, prepared[0].OwnerKind, video.VideoID, completedVideoPrimaryAssetKinds, prepared, 0,
-		)
-		if err != nil {
+		); err != nil {
 			return err
 		}
 		if err := finishStreamCaptureTx(tx, video.VideoID); err != nil {
@@ -126,6 +124,7 @@ func (db *DB) storeCompletedVideo(video CompletedVideo, work *TempDownloadWork, 
 		if work == nil {
 			return nil
 		}
+		var err error
 		bookmarkArchive, err = db.applyTempDownloadSaveIntentTx(tx, work.URL, video.VideoID)
 		if err != nil {
 			return err
@@ -143,7 +142,6 @@ func (db *DB) storeCompletedVideo(video CompletedVideo, work *TempDownloadWork, 
 	if err != nil {
 		return nil, err
 	}
-	db.removeRetiredCanonicalFiles(retiredKeys, newKeys)
 	return bookmarkArchive, nil
 }
 
@@ -199,21 +197,21 @@ func observeInstagramVideoAccountsTx(tx *sql.Tx, primaryChannelID string, accoun
 	return nil
 }
 
-func (db *DB) prepareCompletedVideoAssets(video CompletedVideo, platform string) ([]Asset, map[string]struct{}, error) {
+func (db *DB) prepareCompletedVideoAssets(video CompletedVideo, platform string) ([]Asset, error) {
 	nowMs := time.Now().UnixMilli()
 	inputs := make([]Asset, 0, len(video.Assets))
 	seen := make(map[string]struct{}, len(video.Assets))
 	for _, input := range video.Assets {
 		input.AssetKind = strings.TrimSpace(input.AssetKind)
 		if !isCompletedVideoAssetKind(input.AssetKind) {
-			return nil, nil, fmt.Errorf("unsupported completed video asset kind %q", input.AssetKind)
+			return nil, fmt.Errorf("unsupported completed video asset kind %q", input.AssetKind)
 		}
 		if input.MediaIndex < 0 {
-			return nil, nil, fmt.Errorf("negative media index for %s", input.AssetKind)
+			return nil, fmt.Errorf("negative media index for %s", input.AssetKind)
 		}
 		identity := fmt.Sprintf("%s:%d", input.AssetKind, input.MediaIndex)
 		if _, ok := seen[identity]; ok {
-			return nil, nil, fmt.Errorf("duplicate completed video asset %s", identity)
+			return nil, fmt.Errorf("duplicate completed video asset %s", identity)
 		}
 		seen[identity] = struct{}{}
 
@@ -222,7 +220,7 @@ func (db *DB) prepareCompletedVideoAssets(video CompletedVideo, platform string)
 		input.AssetID = BuildAssetID(platform, video.OwnerKind, video.VideoID, input.AssetKind, input.MediaIndex)
 		input.FilePath = strings.TrimSpace(input.FilePath)
 		if input.FilePath == "" {
-			return nil, nil, fmt.Errorf("empty completed video asset path for %s", identity)
+			return nil, fmt.Errorf("empty completed video asset path for %s", identity)
 		}
 		if input.RequiredReason == "" {
 			input.RequiredReason = "retention"
@@ -232,13 +230,10 @@ func (db *DB) prepareCompletedVideoAssets(video CompletedVideo, platform string)
 	}
 	prepared, err := db.prepareReadyAssetSetMetadata(inputs, nowMs)
 	if err != nil {
-		return nil, nil, fmt.Errorf("prepare completed asset set for %s: %w", video.VideoID, err)
+		return nil, fmt.Errorf("prepare completed asset set for %s: %w", video.VideoID, err)
 	}
-	newKeys := make(map[string]struct{}, len(prepared))
 	for i := range prepared {
 		prepared[i] = normalizeAsset(prepared[i], nowMs)
-		ready := prepared[i]
-		newKeys[ready.FilePath] = struct{}{}
 	}
 	sort.Slice(prepared, func(i, j int) bool {
 		if prepared[i].AssetKind != prepared[j].AssetKind {
@@ -246,7 +241,7 @@ func (db *DB) prepareCompletedVideoAssets(video CompletedVideo, platform string)
 		}
 		return prepared[i].MediaIndex < prepared[j].MediaIndex
 	})
-	return prepared, newKeys, nil
+	return prepared, nil
 }
 
 func replaceVideoAssetsTx(
@@ -256,10 +251,10 @@ func replaceVideoAssetsTx(
 	kinds []string,
 	assets []Asset,
 	expectedStreamRevision int64,
-) ([]string, error) {
+) error {
 	existing, err := readVideoAssetsTx(tx, ownerKind, videoID)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	selected := make(map[string]struct{}, len(kinds)+2)
 	for _, kind := range kinds {
@@ -268,7 +263,7 @@ func replaceVideoAssetsTx(
 	newIdentity := make(map[string]Asset, len(assets))
 	for _, asset := range assets {
 		if _, ok := selected[asset.AssetKind]; !ok {
-			return nil, fmt.Errorf("replacement asset kind %q is not selected", asset.AssetKind)
+			return fmt.Errorf("replacement asset kind %q is not selected", asset.AssetKind)
 		}
 		newIdentity[canonicalVideoAssetIdentity(asset)] = asset
 	}
@@ -284,10 +279,10 @@ func replaceVideoAssetsTx(
 			}
 		}
 		if !ready {
-			return nil, sql.ErrNoRows
+			return sql.ErrNoRows
 		}
 		if readyStreamRevision != expectedStreamRevision {
-			return nil, fmt.Errorf("preview input changed for %s", videoID)
+			return fmt.Errorf("preview input changed for %s", videoID)
 		}
 	}
 	newStream, hasNewStream := primaryVideoStreamIdentity(assets)
@@ -314,15 +309,15 @@ func replaceVideoAssetsTx(
 			retired[old.FilePath] = struct{}{}
 		}
 		if _, err := tx.Exec(bind(`DELETE FROM assets WHERE id = ?`), old.ID); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	for _, asset := range assets {
 		if err := upsertAssetTx(tx, asset); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	return sortedSet(retired), nil
+	return queueRetiredFilesTx(tx, sortedSet(retired))
 }
 
 type videoStreamIdentity struct {
@@ -668,7 +663,6 @@ func (db *DB) storeVideoAssets(videoID string, kinds []string, assets []Asset, e
 		return fmt.Errorf("video %s has invalid non-X owner kind %q", videoID, ownerKind)
 	}
 	prepared := make([]Asset, 0, len(assets))
-	newKeys := make(map[string]struct{}, len(assets))
 	for i, asset := range assets {
 		asset.OwnerKind = ownerKind
 		asset.OwnerID = videoID
@@ -681,30 +675,24 @@ func (db *DB) storeVideoAssets(videoID string, kinds []string, assets []Asset, e
 		}
 		ready = normalizeAsset(ready, nowMs)
 		prepared = append(prepared, ready)
-		newKeys[ready.FilePath] = struct{}{}
 	}
-	var retired []string
-	err := db.WithWrite(func(tx *sql.Tx) error {
-		var err error
-		retired, err = replaceVideoAssetsTx(tx, ownerKind, videoID, kinds, prepared, expectedStreamRevision)
-		return err
+	return db.WithWrite(func(tx *sql.Tx) error {
+		return replaceVideoAssetsTx(tx, ownerKind, videoID, kinds, prepared, expectedStreamRevision)
 	})
+}
+
+// DeleteVideoWithFile deletes a video and its canonical non-X asset rows, and
+// queues exactly the files those rows owned.
+func (db *DB) DeleteVideoWithFile(videoID string) error {
+	videoID = strings.TrimSpace(videoID)
+	if videoID == "" {
+		return fmt.Errorf("video id is empty")
+	}
+	owners, err := json.Marshal([]string{videoID})
 	if err != nil {
 		return err
 	}
-	db.removeRetiredCanonicalFiles(retired, newKeys)
-	return nil
-}
-
-// DeleteVideoAssetsTx deletes content and every canonical non-X asset row in a
-// single transaction, returning only the exact logical keys those rows owned.
-func (db *DB) DeleteVideoAssetsTx(videoID string) ([]string, error) {
-	videoID = strings.TrimSpace(videoID)
-	if videoID == "" {
-		return nil, fmt.Errorf("video id is empty")
-	}
-	keys := map[string]struct{}{}
-	err := db.WithWrite(func(tx *sql.Tx) error {
+	return db.WithWrite(func(tx *sql.Tx) error {
 		var ownerKind string
 		if err := tx.QueryRow(bind(`SELECT owner_kind FROM videos WHERE video_id = ?`), videoID).Scan(&ownerKind); err != nil {
 			if err == sql.ErrNoRows {
@@ -715,60 +703,16 @@ func (db *DB) DeleteVideoAssetsTx(videoID string) ([]string, error) {
 		if _, ok := videoPlatformForOwnerKind(ownerKind); !ok || ownerKind == "tweet" {
 			return fmt.Errorf("video not found: %s", videoID)
 		}
-		rows, err := tx.Query(bind(`
-			SELECT DISTINCT current.file_path
-			FROM assets a
-			JOIN media_objects current ON current.object_id = a.object_id
-			WHERE a.owner_kind = ? AND a.owner_id = ?
-			  AND current.published_revision > 0 AND current.file_path != ''
-		`), ownerKind, videoID)
-		if err != nil {
+		q := dbquery.New(tx)
+		if err := q.QueueUnfollowVideoFiles(context.Background(), owners); err != nil {
 			return err
 		}
-		for rows.Next() {
-			var key string
-			if err := rows.Scan(&key); err != nil {
-				_ = rows.Close()
-				return err
-			}
-			keys[key] = struct{}{}
-		}
-		if err := rows.Err(); err != nil {
-			_ = rows.Close()
+		if err := q.DeleteUnfollowVideoAssets(context.Background(), owners); err != nil {
 			return err
 		}
-		if err := rows.Close(); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(bind(`
-			DELETE FROM assets
-			WHERE owner_kind = ? AND owner_id = ?
-		`), ownerKind, videoID); err != nil {
-			return err
-		}
-		_, err = tx.Exec(bind(`DELETE FROM videos WHERE video_id = ?`), videoID)
+		_, err := tx.Exec(bind(`DELETE FROM videos WHERE video_id = ?`), videoID)
 		return err
 	})
-	return sortedSet(keys), err
-}
-
-func (db *DB) removeRetiredCanonicalFiles(keys []string, keep map[string]struct{}) {
-	seen := make(map[string]struct{}, len(keys))
-	for _, key := range keys {
-		if key == "" {
-			continue
-		}
-		if _, ok := seen[key]; ok {
-			continue
-		}
-		seen[key] = struct{}{}
-		if _, ok := keep[key]; ok {
-			continue
-		}
-		if _, err := db.RemoveAssetFileIfUnreferenced(key); err != nil {
-			slog.Warn("remove retired canonical video asset", "key", key, "err", err)
-		}
-	}
 }
 
 func sortedSet(values map[string]struct{}) []string {

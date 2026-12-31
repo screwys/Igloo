@@ -61,7 +61,6 @@ func (db *DB) SetDearrowData(videoID string, title, titleCasual, thumbPath *stri
 	}
 
 	var prepared []Asset
-	var keep map[string]struct{}
 	if thumbPath != nil && strings.TrimSpace(*thumbPath) == "" {
 		thumbPath = nil
 	}
@@ -83,11 +82,9 @@ func (db *DB) SetDearrowData(videoID string, title, titleCasual, thumbPath *stri
 		}
 		ready = normalizeAsset(ready, atMs)
 		prepared = []Asset{ready}
-		keep = map[string]struct{}{key: {}}
 	}
 
-	var retired []string
-	err := db.WithWrite(func(tx *sql.Tx) error {
+	return db.WithWrite(func(tx *sql.Tx) error {
 		result, err := tx.Exec(`
 			UPDATE videos
 			SET dearrow_title = $1,
@@ -106,14 +103,8 @@ func (db *DB) SetDearrowData(videoID string, title, titleCasual, thumbPath *stri
 		if changed == 0 {
 			return fmt.Errorf("video not found: %s", videoID)
 		}
-		retired, err = replaceVideoAssetsTx(
+		return replaceVideoAssetsTx(
 			tx, ownerKind, videoID, []string{"dearrow_thumbnail"}, prepared, 0,
 		)
-		return err
 	})
-	if err != nil {
-		return err
-	}
-	db.removeRetiredCanonicalFiles(retired, keep)
-	return nil
 }

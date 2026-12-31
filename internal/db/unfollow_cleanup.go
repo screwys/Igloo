@@ -29,29 +29,16 @@ type unfollowCleanupPlan struct {
 // ProcessUnfollowCleanup resumes one persisted unfollow. Reads and file I/O
 // run outside the write lock; each write handles at most one small batch.
 func (db *DB) ProcessUnfollowCleanup(ctx context.Context) (bool, error) {
-	files, err := db.queries().NextUnfollowCleanupFiles(ctx, unfollowCleanupBatchSize)
-	if err != nil {
-		return false, err
-	}
-	for _, key := range files {
-		if err := ctx.Err(); err != nil {
-			return false, err
-		}
-		if _, err := db.removeAssetFileIfUnreferencedContext(ctx, key); err != nil {
-			return false, err
-		}
-		if err := db.writeUnfollowCleanup(ctx, func(ctx context.Context, tx *sql.Tx) error {
-			return dbquery.New(tx).FinishUnfollowCleanupFile(ctx, key)
-		}); err != nil {
-			return false, err
-		}
+	files, filesErr := db.RemoveRetiredFiles(ctx)
+	if ctx.Err() != nil {
+		return false, ctx.Err()
 	}
 	job, err := db.queries().NextUnfollowCleanup(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
-		return len(files) > 0, nil
+		return files > 0, filesErr
 	}
 	if err != nil {
-		return false, err
+		return false, errors.Join(filesErr, err)
 	}
 	plan, err := db.planUnfollowCleanup(ctx, job.ChannelID, job.RequestedAtMs)
 	if err == nil {
@@ -59,9 +46,45 @@ func (db *DB) ProcessUnfollowCleanup(ctx context.Context) (bool, error) {
 	}
 	if errors.Is(err, errUnfollowCleanupChanged) {
 		// A save, follow, or capture won the race. Retry from current data.
-		return false, nil
+		return false, filesErr
 	}
-	return err == nil, err
+	return err == nil, errors.Join(filesErr, err)
+}
+
+// RemoveRetiredFiles deletes one batch of files queued by the transactions that
+// retired their assets. A file stays queued until it is gone or referenced
+// again, so a restart resumes where the last process stopped.
+func (db *DB) RemoveRetiredFiles(ctx context.Context) (int, error) {
+	files, err := db.queries().NextUnfollowCleanupFiles(ctx, unfollowCleanupBatchSize)
+	if err != nil {
+		return 0, err
+	}
+	finished := 0
+	var failures []error
+	for _, key := range files {
+		if err := ctx.Err(); err != nil {
+			return finished, err
+		}
+		if _, err := db.removeAssetFileIfUnreferencedContext(ctx, key); err != nil {
+			failures = append(failures, err)
+			continue
+		}
+		if err := db.writeUnfollowCleanup(ctx, func(ctx context.Context, tx *sql.Tx) error {
+			return dbquery.New(tx).FinishUnfollowCleanupFile(ctx, key)
+		}); err != nil {
+			return finished, errors.Join(append(failures, err)...)
+		}
+		finished++
+	}
+	return finished, errors.Join(failures...)
+}
+
+func queueRetiredFilesTx(tx *sql.Tx, keys []string) error {
+	paths, err := json.Marshal(keys)
+	if err != nil {
+		return err
+	}
+	return dbquery.New(tx).QueueRetiredFiles(context.Background(), paths)
 }
 
 func (db *DB) planUnfollowCleanup(ctx context.Context, channelID string, requestedAt int64) (*unfollowCleanupPlan, error) {

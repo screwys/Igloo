@@ -138,6 +138,7 @@ func TestStoreCompletedVideoReplacesPrimaryAssetsAndPreservesDerivedThumbnail(t 
 	}
 
 	store([]Asset{{AssetKind: "video_stream", FilePath: newVideo}})
+	drainUnfollowCleanup(t, d)
 
 	oldVideoPath, _ := d.storage.Path(oldVideo)
 	if _, err := os.Stat(oldVideoPath); !os.IsNotExist(err) {
@@ -162,6 +163,7 @@ func TestStoreCompletedVideoReplacesPrimaryAssetsAndPreservesDerivedThumbnail(t 
 	if err := d.StoreVideoThumbnailAsset(videoID, Asset{FilePath: newThumb, ContentType: "image/jpeg"}, 102); err != nil {
 		t.Fatalf("replace thumbnail: %v", err)
 	}
+	drainUnfollowCleanup(t, d)
 	thumbnail, err = d.GetAssetByOwnerIdentity("post_thumbnail", "youtube_video", videoID, 0)
 	if err != nil || thumbnail == nil || thumbnail.FilePath != newThumb {
 		t.Fatalf("thumbnail replacement = %+v %v", thumbnail, err)
@@ -394,6 +396,7 @@ func TestDeleteVideoWithFileRemovesOnlyExactOwnedFiles(t *testing.T) {
 	if err := d.DeleteVideoWithFile(videoID); err != nil {
 		t.Fatal(err)
 	}
+	drainUnfollowCleanup(t, d)
 	ownedPath, _ := d.storage.Path(owned)
 	if _, err := os.Stat(ownedPath); !os.IsNotExist(err) {
 		t.Fatalf("owned file still exists: %v", err)

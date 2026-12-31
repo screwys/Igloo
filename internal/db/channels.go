@@ -428,7 +428,7 @@ func (db *DB) GetChannelSettings(channelID string) (*ChannelSettings, error) {
 		&maxVideos, &downloadSubtitles,
 		&mediaOnly, &mediaDownloadLimit, &includeReposts, &includeMemberOnly,
 	)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
@@ -447,7 +447,9 @@ func (db *DB) GetChannelSettings(channelID string) (*ChannelSettings, error) {
 	if maxVideos.Valid && maxVideos.Int64 > 0 {
 		s.MaxVideos = int(maxVideos.Int64)
 	} else {
-		s.MaxVideos = db.IntSetting(channelMaxVideosSettingKey(platform))
+		if s.MaxVideos, err = db.ReadIntSetting(channelMaxVideosSettingKey(platform)); err != nil {
+			return nil, err
+		}
 	}
 
 	// Media/repost settings: channel override if non-nil, else global default.
@@ -465,7 +467,9 @@ func (db *DB) GetChannelSettings(channelID string) (*ChannelSettings, error) {
 	if mediaDownloadLimit.Valid {
 		s.MediaDownloadLimit = int(mediaDownloadLimit.Int64)
 	} else {
-		s.MediaDownloadLimit = db.IntSetting("media_download_limit_default")
+		if s.MediaDownloadLimit, err = db.ReadIntSetting("media_download_limit_default"); err != nil {
+			return nil, err
+		}
 	}
 
 	if includeReposts.Valid {

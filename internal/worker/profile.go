@@ -149,7 +149,7 @@ func (m *Manager) processProfileJob(ctx context.Context, fetch fetchFn, job mode
 		return
 	}
 
-	replacements, previous, stagedPaths, stageErr := m.stageProfileJobAssets(ctx, job, profile)
+	replacements, stagedPaths, stageErr := m.stageProfileJobAssets(ctx, job, profile)
 	stored, complete, err := m.db.CompleteProfileJob(job, profile, replacements, now.UnixMilli())
 	if err != nil {
 		m.removeMediaPaths(ctx, download.MediaLaneState, stagedPaths...)
@@ -163,7 +163,6 @@ func (m *Manager) processProfileJob(ctx context.Context, fetch fetchFn, job mode
 		m.KickProfileJobs()
 		return
 	}
-	m.removeReplacedProfileFiles(previous, profile, replacements)
 	if complete {
 		return
 	}
@@ -361,11 +360,10 @@ func profileJobRetryDelay(attempt int) time.Duration {
 	return delay
 }
 
-func (m *Manager) stageProfileJobAssets(ctx context.Context, job model.ProfileJob, profile model.ChannelProfile) ([]db.Asset, map[string]*db.Asset, []string, error) {
+func (m *Manager) stageProfileJobAssets(ctx context.Context, job model.ProfileJob, profile model.ChannelProfile) ([]db.Asset, []string, error) {
 	if m == nil || m.db == nil || m.cfg == nil {
-		return nil, nil, nil, errors.New("profile media storage unavailable")
+		return nil, nil, errors.New("profile media storage unavailable")
 	}
-	previous := make(map[string]*db.Asset, 2)
 	var replacements []db.Asset
 	var stagedPaths []string
 	var stageErrors []error
@@ -375,7 +373,6 @@ func (m *Manager) stageProfileJobAssets(ctx context.Context, job model.ProfileJo
 			stageErrors = append(stageErrors, fmt.Errorf("read current %s: %w", kind, err))
 			continue
 		}
-		previous[kind] = current
 		sourceURL := profileMediaSource(profile, kind)
 		if sourceURL == "" || db.ReadyAssetMatchesSource(current, sourceURL) {
 			continue
@@ -388,7 +385,7 @@ func (m *Manager) stageProfileJobAssets(ctx context.Context, job model.ProfileJo
 		replacements = append(replacements, replacement)
 		stagedPaths = append(stagedPaths, path)
 	}
-	return replacements, previous, stagedPaths, errors.Join(stageErrors...)
+	return replacements, stagedPaths, errors.Join(stageErrors...)
 }
 
 func profileMediaSource(profile model.ChannelProfile, kind string) string {
@@ -469,34 +466,6 @@ func (m *Manager) downloadProfileJobAssetAdmitted(ctx context.Context, job model
 func profileMediaOwnerKey(channelID string) string {
 	sum := sha256.Sum256([]byte(strings.TrimSpace(channelID)))
 	return fmt.Sprintf("profile-%x", sum[:12])
-}
-
-func (m *Manager) removeReplacedProfileFiles(previous map[string]*db.Asset, profile model.ChannelProfile, replacements []db.Asset) {
-	kept := make(map[string]bool, 2)
-	replacedKinds := make(map[string]bool, len(replacements))
-	for _, replacement := range replacements {
-		kept[replacement.FilePath] = true
-		replacedKinds[replacement.AssetKind] = true
-	}
-	for kind, asset := range previous {
-		if asset == nil || asset.FilePath == "" {
-			continue
-		}
-		if profileMediaSource(profile, kind) != "" && !replacedKinds[kind] {
-			kept[asset.FilePath] = true
-		}
-	}
-	for kind, asset := range previous {
-		if asset == nil || asset.FilePath == "" {
-			continue
-		}
-		if kept[asset.FilePath] {
-			continue
-		}
-		if _, err := m.db.RemoveAssetFileIfUnreferenced(asset.FilePath); err != nil {
-			log.Printf("[profile] remove replaced %s file %s: %v", kind, asset.FilePath, err)
-		}
-	}
 }
 
 func upgradeTwimgURL(rawURL string) string {

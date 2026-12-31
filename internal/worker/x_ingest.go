@@ -529,11 +529,12 @@ func xFeedTimelineLimit(settings *db.ChannelSettings) int {
 	return 100
 }
 
-func (m *Manager) xProfileHistoryLimit() int {
+func (m *Manager) xProfileHistoryLimit() (int, error) {
 	if m == nil || m.db == nil {
-		return settings.IntDefault("x_profile_history_limit")
+		return settings.IntDefault("x_profile_history_limit"), nil
 	}
-	return settings.ClampXProfileHistoryLimit(m.db.IntSetting("x_profile_history_limit"))
+	limit, err := m.db.ReadIntSetting("x_profile_history_limit")
+	return settings.ClampXProfileHistoryLimit(limit), err
 }
 
 func filterTimelineItemsForSource(source string, items []model.FeedItem) []model.FeedItem {
@@ -596,7 +597,11 @@ func (m *Manager) FetchOneChannel(ctx context.Context, channelID string) (int, e
 	}
 
 	settings, _ := m.db.GetChannelSettings(channelID)
-	items, err := m.fetchXTimeline(ctx, channelID, m.xProfileHistoryLimit())
+	historyLimit, err := m.xProfileHistoryLimit()
+	if err != nil {
+		return 0, err
+	}
+	items, err := m.fetchXTimeline(ctx, channelID, historyLimit)
 	if err != nil {
 		if xfeed.FetchUnavailable(err) || m.ReportExternalResult(err) {
 			return 0, err
@@ -686,7 +691,10 @@ func (m *Manager) FetchOneFeedSource(ctx context.Context, sourceID string) (int,
 	if source.Platform != "twitter" {
 		return 0, fmt.Errorf("unsupported feed source platform: %s", source.Platform)
 	}
-	limit := m.xMediaDownloadLimit()
+	limit, err := m.xMediaDownloadLimit()
+	if err != nil {
+		return 0, err
+	}
 	items, err := m.xFeedClient().FetchSource(ctx, source.URL, limit)
 	if err != nil {
 		if xfeed.FetchUnavailable(err) || m.ReportExternalResult(err) {
@@ -724,7 +732,11 @@ func (m *Manager) upsertFeedSourceItems(ctx context.Context, source model.FeedSo
 	if err := m.reconcileXMediaRetentionChanges(result.XMediaRetentionChanges); err != nil {
 		return result.Processed, err
 	}
-	if err := m.enforceXFeedSourceLimit(source.SourceID, m.xMediaDownloadLimit()); err != nil {
+	limit, err := m.xMediaDownloadLimit()
+	if err != nil {
+		return result.Processed, err
+	}
+	if err := m.enforceXFeedSourceLimit(source.SourceID, limit); err != nil {
 		return result.Processed, err
 	}
 	m.KickMediaWork()

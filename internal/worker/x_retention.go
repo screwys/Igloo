@@ -30,15 +30,12 @@ func (m *Manager) reconcileXMediaRetentionChanges(changes map[string][]string) e
 	return nil
 }
 
-func (m *Manager) xMediaDownloadLimit() int {
+func (m *Manager) xMediaDownloadLimit() (int, error) {
 	if m == nil || m.db == nil {
-		return 1
+		return 1, nil
 	}
-	limit := m.db.IntSetting("media_download_limit_default")
-	if limit < 1 {
-		return 1
-	}
-	return limit
+	limit, err := m.db.ReadIntSetting("media_download_limit_default")
+	return max(limit, 1), err
 }
 
 func (m *Manager) enforceXFeedSourceLimit(sourceID string, limit int) error {
@@ -61,7 +58,14 @@ func (m *Manager) EnforceXProfileHistoryRetentionForChannel(channelID string) er
 	}
 	m.xRetentionMu.Lock()
 	defer m.xRetentionMu.Unlock()
-	result, err := m.db.PruneXProfileHistory(channelID, m.xProfileHistoryLimit(), time.Now().UnixMilli())
+	if err := m.stopped(); err != nil {
+		return err
+	}
+	limit, err := m.xProfileHistoryLimit()
+	if err != nil {
+		return err
+	}
+	result, err := m.db.PruneXProfileHistory(channelID, limit, time.Now().UnixMilli())
 	if err != nil {
 		return fmt.Errorf("prune X profile history %s: %w", channelID, err)
 	}
@@ -94,6 +98,9 @@ func (m *Manager) EnforceXMediaRetentionForChannel(channelID string) error {
 	}
 	m.xRetentionMu.Lock()
 	defer m.xRetentionMu.Unlock()
+	if err := m.stopped(); err != nil {
+		return err
+	}
 	result, err := m.db.PruneXMediaRetentionForChannel(channelID, db.XMediaRetentionOptions{NowMs: time.Now().UnixMilli()})
 	if err != nil {
 		return err
@@ -108,6 +115,9 @@ func (m *Manager) EnforceXMediaRetention() error {
 	}
 	m.xRetentionMu.Lock()
 	defer m.xRetentionMu.Unlock()
+	if err := m.stopped(); err != nil {
+		return err
+	}
 	result, err := m.db.PruneXMediaRetention(db.XMediaRetentionOptions{NowMs: time.Now().UnixMilli()})
 	if err != nil {
 		return err
@@ -180,10 +190,10 @@ func (m *Manager) finishXMediaRetention(result db.XMediaRetentionResult) {
 	if result.AssetsRestored > 0 {
 		m.KickMediaWork()
 	}
-	if result.PrunedItems == 0 && result.AssetsPruned == 0 && result.AssetsRestored == 0 && result.FileRemoval.Removed == 0 {
+	if result.PrunedItems == 0 && result.AssetsPruned == 0 && result.AssetsRestored == 0 {
 		return
 	}
 	log.Printf("[x_ingest] reconciled X media retention: items=%d pruned=%d restored=%d files=%d bytes=%d",
 		result.PrunedItems, result.AssetsPruned, result.AssetsRestored,
-		result.FileRemoval.Removed, result.FileRemoval.RemovedBytes)
+		result.CandidateFiles, result.CandidateFileBytes)
 }

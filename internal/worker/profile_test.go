@@ -365,6 +365,9 @@ func TestProfileJobPublishesMetadataAndAvatarWhileBannerRetries(t *testing.T) {
 	if err != nil || banner == nil || banner.State != db.AssetStateReady || banner.SourceURL != oldBanner.SourceURL || banner.FilePath != oldBanner.FilePath || banner.FileMtimeNs != oldBanner.FileMtimeNs {
 		t.Fatalf("failed banner replaced ready asset: old=%+v got=%+v err=%v", oldBanner, banner, err)
 	}
+	if _, err := database.RemoveRetiredFiles(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := os.Stat(oldAvatarPath); !os.IsNotExist(err) {
 		t.Fatalf("replaced avatar still exists: %v", err)
 	}
@@ -415,6 +418,9 @@ func TestProfileJobReplacementPublishesAtomicallyAndRemovesOldFile(t *testing.T)
 	}
 	if _, err := os.Stat(newPath); err != nil {
 		t.Fatalf("new avatar missing: %v", err)
+	}
+	if _, err := database.RemoveRetiredFiles(context.Background()); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := os.Stat(oldPath); !os.IsNotExist(err) {
 		t.Fatalf("old avatar still present after commit: %v", err)

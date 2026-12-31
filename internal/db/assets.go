@@ -565,6 +565,17 @@ func (db *DB) CompleteAssetDownload(asset Asset, owner string, nowMs int64) erro
 		return err
 	}
 	return db.WithWrite(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(bind(`
+			INSERT INTO unfollow_cleanup_files (file_path)
+			SELECT DISTINCT current.file_path
+			FROM assets a
+			JOIN media_objects current ON current.object_id = a.object_id
+			WHERE a.desired_object_id = (SELECT desired_object_id FROM assets WHERE asset_id = ? AND asset_kind = ?)
+			  AND current.published_revision > 0 AND current.file_path NOT IN ('', ?)
+			ON CONFLICT DO NOTHING
+		`), asset.AssetID, asset.AssetKind, strings.TrimSpace(asset.FilePath)); err != nil {
+			return err
+		}
 		res, err := tx.Exec(bind(`
 			UPDATE media_objects
 			   SET published_revision=desired_revision,

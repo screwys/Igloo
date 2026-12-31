@@ -9,6 +9,15 @@ import (
 	"github.com/screwys/igloo/internal/model"
 )
 
+// stopped reports an error once shutdown has begun, so a request that is still
+// running starts no further retention work.
+func (m *Manager) stopped() error {
+	if m.ctx == nil {
+		return nil
+	}
+	return m.ctx.Err()
+}
+
 func (m *Manager) EnforceVideoRetentionForChannel(channelID string) error {
 	channel, err := m.db.GetChannel(strings.TrimSpace(channelID))
 	if err != nil {
@@ -38,6 +47,9 @@ func (m *Manager) EnforceVideoRetentionForPlatform(platform string) error {
 func (m *Manager) enforceVideoRetention(channels []model.Channel) error {
 	var enforceErrors []error
 	for _, channel := range channels {
+		if err := m.stopped(); err != nil {
+			return errors.Join(append(enforceErrors, err)...)
+		}
 		settings, err := m.db.GetChannelSettings(channel.ChannelID)
 		if err != nil {
 			enforceErrors = append(enforceErrors, fmt.Errorf("read %s retention: %w", channel.ChannelID, err))
@@ -46,13 +58,17 @@ func (m *Manager) enforceVideoRetention(channels []model.Channel) error {
 		if settings == nil {
 			continue
 		}
-		if err := m.db.EnforceVideoDesireLimits(
-			channel.ChannelID,
-			settings.MaxVideos,
-			m.getChannelRepostMaxVideos(channel),
-		); err != nil {
+		repostLimit, err := m.getChannelRepostMaxVideos(channel)
+		if err != nil {
+			enforceErrors = append(enforceErrors, err)
+			continue
+		}
+		if err := m.db.EnforceVideoDesireLimits(channel.ChannelID, settings.MaxVideos, repostLimit); err != nil {
 			enforceErrors = append(enforceErrors, fmt.Errorf("enforce %s retention: %w", channel.ChannelID, err))
 		}
+	}
+	if err := m.stopped(); err != nil {
+		return errors.Join(append(enforceErrors, err)...)
 	}
 	if _, err := m.db.MaintainVideoRetention(time.Now().UnixMilli()); err != nil {
 		enforceErrors = append(enforceErrors, fmt.Errorf("collect video retention: %w", err))

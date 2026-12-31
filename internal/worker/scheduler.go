@@ -458,8 +458,10 @@ func discoveryPlatforms() []string {
 }
 
 func (m *Manager) checkChannel(ctx context.Context, channel model.Channel) (download.SourceSnapshot, error) {
-	authoredLimit := m.getChannelMaxVideos(channel)
-	repostLimit := m.getChannelRepostMaxVideos(channel)
+	authoredLimit, repostLimit, err := m.channelVideoLimits(channel)
+	if err != nil {
+		return download.SourceSnapshot{}, err
+	}
 	if m.downloader == nil {
 		return download.SourceSnapshot{}, errors.New("download service is unavailable")
 	}
@@ -484,9 +486,9 @@ func (m *Manager) checkChannel(ctx context.Context, channel model.Channel) (down
 		snapshot, channelErr := m.downloader.GalleryDL.InstagramChannel(ctx, handle, authoredLimit, cookiesFile, m.db.BoolSetting("instagram_profile_details"), cookiesBrowser)
 		snapshot = ensureSourceWindows(snapshot, download.SourceComponentReels, download.SourceComponentPosts)
 
-		taggedWindow := download.SourceWindow{Component: sourceComponentTagged, Complete: true}
-		var taggedErr error
-		if m.db.InstagramIncludeTaggedForChannel(channel.ChannelID) {
+		includeTagged, taggedErr := m.db.InstagramIncludeTaggedForChannel(channel.ChannelID)
+		taggedWindow := download.SourceWindow{Component: sourceComponentTagged, Complete: taggedErr == nil}
+		if includeTagged {
 			taggedWindow.Refs, taggedErr = m.downloader.GalleryDL.InstagramTagged(ctx, handle, repostLimit, cookiesFile, cookiesBrowser)
 			taggedWindow.Complete = taggedErr == nil
 			setIntroducerMetadata(taggedWindow.Refs, channel, handle)
@@ -543,9 +545,9 @@ func (m *Manager) checkChannel(ctx context.Context, channel model.Channel) (down
 	}
 
 	if channel.Platform == "tiktok" {
-		repostWindow := download.SourceWindow{Component: sourceComponentReposts, Complete: true}
-		var repostErr error
-		if m.db.MomentsIncludeRepostsForChannel(channel.ChannelID) {
+		includeReposts, repostErr := m.db.MomentsIncludeRepostsForChannel(channel.ChannelID)
+		repostWindow := download.SourceWindow{Component: sourceComponentReposts, Complete: repostErr == nil}
+		if includeReposts {
 			if m.downloader.GalleryDL == nil {
 				repostWindow.Complete = false
 				repostErr = errors.New("tiktok repost checker is unavailable")
@@ -689,9 +691,13 @@ func classifySourceWindowLanes(previousIDs []string, refs []download.VideoRef) m
 	return lanes
 }
 
-func (m *Manager) getChannelMaxVideos(channel model.Channel) int {
-	if settings, err := m.db.GetChannelSettings(channel.ChannelID); err == nil && settings != nil && settings.MaxVideos > 0 {
-		return settings.MaxVideos
+func (m *Manager) getChannelMaxVideos(channel model.Channel) (int, error) {
+	settings, err := m.db.GetChannelSettings(channel.ChannelID)
+	if err != nil {
+		return 0, err
+	}
+	if settings != nil && settings.MaxVideos > 0 {
+		return settings.MaxVideos, nil
 	}
 	key := "youtube_max_videos"
 	switch channel.Platform {
@@ -700,17 +706,25 @@ func (m *Manager) getChannelMaxVideos(channel model.Channel) int {
 	case "instagram":
 		key = "instagram_max_videos"
 	}
-	return m.db.IntSetting(key)
+	return m.db.ReadIntSetting(key)
 }
 
-func (m *Manager) getChannelRepostMaxVideos(channel model.Channel) int {
+func (m *Manager) getChannelRepostMaxVideos(channel model.Channel) (int, error) {
 	if channel.Platform == "tiktok" {
-		return m.db.IntSetting("tiktok_repost_max_videos")
+		return m.db.ReadIntSetting("tiktok_repost_max_videos")
 	}
 	if channel.Platform == "instagram" {
-		return m.db.IntSetting("instagram_repost_max_videos")
+		return m.db.ReadIntSetting("instagram_repost_max_videos")
 	}
-	return 0
+	return 0, nil
+}
+
+func (m *Manager) channelVideoLimits(channel model.Channel) (authored, reposts int, err error) {
+	if authored, err = m.getChannelMaxVideos(channel); err != nil {
+		return 0, 0, err
+	}
+	reposts, err = m.getChannelRepostMaxVideos(channel)
+	return authored, reposts, err
 }
 
 func (m *Manager) reconcileSourceSnapshot(channel model.Channel, snapshot download.SourceSnapshot) (int, error) {
@@ -725,8 +739,10 @@ func (m *Manager) reconcileSourceSnapshot(channel model.Channel, snapshot downlo
 			}
 		}
 	}
-	authoredLimit := m.getChannelMaxVideos(channel)
-	repostLimit := m.getChannelRepostMaxVideos(channel)
+	authoredLimit, repostLimit, err := m.channelVideoLimits(channel)
+	if err != nil {
+		return 0, err
+	}
 	owners := desiredOwnersForSnapshot(channel, snapshot)
 	for _, owner := range owners {
 		if owner.channelID == channel.ChannelID {
