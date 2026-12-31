@@ -117,7 +117,10 @@ func (m *Manager) processProfileJobBatch(ctx context.Context, fetch fetchFn) boo
 }
 
 func (m *Manager) processProfileJob(ctx context.Context, fetch fetchFn, job model.ProfileJob) {
-	profile, err := m.fetchProfileJob(ctx, fetch, job.ChannelID)
+	profile, err := m.storedProfileMissingMedia(job)
+	if err == nil && profile.ChannelID == "" {
+		profile, err = m.fetchProfileJob(ctx, fetch, job.ChannelID)
+	}
 	now := time.Now().UTC()
 	if err != nil {
 		if m.ReportExternalResult(err) {
@@ -176,6 +179,29 @@ func (m *Manager) processProfileJob(ctx context.Context, fetch fetchFn, job mode
 		return
 	}
 	m.retryProfileJob(job, stageErr, now)
+}
+
+// storedProfileMissingMedia returns the profile fetched earlier when only its
+// avatar or banner file is absent, so the first attempt downloads from the
+// recorded sources. A failed attempt leaves the retry to a full profile fetch.
+func (m *Manager) storedProfileMissingMedia(job model.ProfileJob) (model.ChannelProfile, error) {
+	if job.Attempts > 0 {
+		return model.ChannelProfile{}, nil
+	}
+	profile, err := m.db.GetChannelProfile(job.ChannelID)
+	if err != nil || profile == nil || profile.FetchedAt == nil {
+		return model.ChannelProfile{}, err
+	}
+	for _, kind := range []string{"avatar", "banner"} {
+		current, err := m.db.GetAssetByOwnerIdentity(kind, "channel", job.ChannelID, 0)
+		if err != nil {
+			return model.ChannelProfile{}, err
+		}
+		if current != nil && current.State != db.AssetStateReady && current.SourceURL != "" {
+			return *profile, nil
+		}
+	}
+	return model.ChannelProfile{}, nil
 }
 
 func (m *Manager) fetchProfileJob(ctx context.Context, fetch fetchFn, channelID string) (model.ChannelProfile, error) {

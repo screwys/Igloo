@@ -322,7 +322,7 @@ func upsertAssetTx(tx *sql.Tx, asset Asset) error {
 			SELECT published_source_url, file_path, content_type, size_bytes, file_mtime_ns
 			FROM media_objects WHERE object_key = ? AND published_revision > 0
 		`), asset.ObjectKey).Scan(&sourceURL, &filePath, &contentType, &size, &mtime)
-		publicationChanged = err == nil && (sourceURL != asset.SourceURL || filePath != asset.FilePath ||
+		publicationChanged = err == sql.ErrNoRows || err == nil && (sourceURL != asset.SourceURL || filePath != asset.FilePath ||
 			contentType != asset.ContentType || size != asset.SizeBytes || mtime != asset.FileMtimeNs)
 		if err != nil && err != sql.ErrNoRows {
 			return err

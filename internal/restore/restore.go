@@ -230,6 +230,13 @@ func ApplyPendingDatabase(ctx context.Context, cfg *config.Config, store *db.DB)
 	if err != nil {
 		return fmt.Errorf("restore database: %w", err)
 	}
+	missing, err := store.RequeueMissingMedia(ctx)
+	if err != nil {
+		return fmt.Errorf("requeue missing media: %w", err)
+	}
+	if missing > 0 {
+		slog.Info("restore: missing media queued for download", "count", missing)
+	}
 	retainedPath, err := store.RetainLegacyDatabase(ctx)
 	if err != nil {
 		return fmt.Errorf("retain previous SQLite database: %w", err)

@@ -142,7 +142,7 @@ func (m *Manager) downloadContentAsset(ctx context.Context, asset db.Asset, lane
 		}
 		return paths[0], contentType, nil
 	case "subtitle":
-		platform := subtitleOwnerPlatform(asset.OwnerKind)
+		platform := contentOwnerPlatform(asset.OwnerKind)
 		if platform == "" {
 			return "", "", fmt.Errorf("unsupported subtitle owner kind: %s", asset.OwnerKind)
 		}
@@ -211,14 +211,16 @@ func (m *Manager) materializeContentVideoThumbnail(ctx context.Context, asset db
 	var path string
 	err = m.downloader.RunMedia(ctx, download.MediaLaneState, func() error {
 		var materializeErr error
-		path, materializeErr = m.materializeVideoThumbnail(ctx, "twitter", sourceObjectID, "", sourcePath)
+		path, materializeErr = m.materializeVideoThumbnail(ctx, contentOwnerPlatform(asset.OwnerKind), sourceObjectID, "", sourcePath)
 		return materializeErr
 	})
 	return path, "image/jpeg", err
 }
 
-func subtitleOwnerPlatform(ownerKind string) string {
+func contentOwnerPlatform(ownerKind string) string {
 	switch ownerKind {
+	case "tweet":
+		return "twitter"
 	case "youtube_video":
 		return "youtube"
 	case "tiktok_video":
